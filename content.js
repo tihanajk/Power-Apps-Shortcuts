@@ -434,6 +434,17 @@ function stripUrlFlag(url, pattern) {
     .replace(/[?&]$/, "");
 }
 
+// Returns the lower-cased DisableFormHandlers value ("true" or "onload,onsave,…"), or "" when absent.
+function readDisableFormHandlersFlag(href) {
+  try {
+    const flags = new URL(href).searchParams.get("flags") || "";
+    const m = flags.match(/^DisableFormHandlers=(.*)$/i);
+    return m ? m[1].toLowerCase() : "";
+  } catch (e) {
+    return "";
+  }
+}
+
 // Dashboard for the flags=DisableFormHandlers URL flag.
 function openDisableFormHandlersDashboard() {
   const HANDLERS = [
@@ -443,9 +454,8 @@ function openDisableFormHandlersDashboard() {
     { key: "businessrule", label: "Business rules" },
   ];
 
-  // Read the current flag from the URL.
-  const m = location.href.match(/[?&]flags=DisableFormHandlers=([^&]*)/i);
-  const raw = m ? decodeURIComponent(m[1] || "").toLowerCase() : "";
+  // Read the current flag from the URL (Dynamics may URL-encode it as flags=DisableFormHandlers%3Donload%2Consave).
+  const raw = readDisableFormHandlersFlag(location.href);
   const draft = { all: raw === "true", handlers: { onload: false, onsave: false, onchange: false, businessrule: false } };
   if (raw && raw !== "true") {
     raw
@@ -476,7 +486,7 @@ function openDisableFormHandlersDashboard() {
       })),
     ],
     onApply: () => {
-      let url = stripUrlFlag(location.href, /([?&])flags=DisableFormHandlers=[^&]*/i);
+      let url = stripUrlFlag(location.href, /([?&])flags=DisableFormHandlers(=|%3D)[^&]*/i);
       const selected = HANDLERS.filter((h) => draft.handlers[h.key]).map((h) => h.key);
       let value = "";
       if (draft.all || selected.length === HANDLERS.length) value = "true";
