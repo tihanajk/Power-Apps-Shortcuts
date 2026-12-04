@@ -1144,21 +1144,33 @@ async function updateField() {
   var res = await paModal.form("Quick field update", [
     { name: "field", label: "Field logical name", placeholder: "fieldname" },
     { name: "value", label: "Value", placeholder: "value (lookup: guid or entity:guid)" },
+    { name: "clear", label: "Clear field (set to empty)", type: "checkbox", defaultValue: false, disables: ["value"] },
   ]);
   if (res == null) return;
 
   var field = (res.field || "").trim();
   if (field === "") return;
+  var clear = res.clear === true;
   var value = res.value;
-  if (value == null) return;
+  if (!clear && value == null) return;
 
   var onForm = Xrm.Page.getAttribute(field);
+
+  if (clear && onForm) {
+    try {
+      onForm.setValue(null);
+    } catch (e) {
+      paModal.alert("Error: " + e.message);
+    }
+    return;
+  }
 
   var type = onForm ? onForm.getAttributeType() : await getAttributeType(entityName, field);
 
   var typeLower = String(type || "").toLowerCase();
   if (typeLower === "lookup" || typeLower === "customer" || typeLower === "owner") {
-    await updateLookupField(entityName, entityId, field, value, onForm);
+    if (clear) await clearLookupField(entityName, entityId, field);
+    else await updateLookupField(entityName, entityId, field, value, onForm);
     return;
   }
 
@@ -1173,11 +1185,44 @@ async function updateField() {
   }
 
   var entity = {};
-  entity[field] = coerceValue(value, type, false);
+  entity[field] = clear ? null : coerceValue(value, type, false);
 
   try {
     await Xrm.WebApi.updateRecord(entityName, entityId, entity);
-    paModal.alert("Field updated successfully!");
+    paModal.alert(clear ? "Field cleared successfully!" : "Field updated successfully!");
+  } catch (e) {
+    paModal.alert("Error: " + e.message);
+  }
+}
+
+// Lookups can't be nulled through their _value property; remove the reference through the
+// navigation property instead (DELETE …/navProp/$ref), picking it by the current target table.
+async function clearLookupField(entityName, entityId, field) {
+  try {
+    var current = await Xrm.WebApi.retrieveRecord(entityName, entityId, `?$select=_${field}_value`);
+    var target = current["_" + field + "_value@Microsoft.Dynamics.CRM.lookuplogicalname"];
+    if (!current["_" + field + "_value"] || !target) {
+      paModal.alert("Field is already empty.");
+      return;
+    }
+
+    var info = await getLookupInfo(entityName, field);
+    var navProp = info && info.navByTarget[target];
+    var meta = await getEntitySetAndName(entityName);
+    if (!navProp || !meta) {
+      paModal.alert("Could not resolve the navigation property for this lookup.");
+      return;
+    }
+
+    var res = await fetch(
+      Xrm.Utility.getGlobalContext().getClientUrl() + `/api/data/v9.2/${meta.entitySet}(${entityId})/${navProp}/$ref`,
+      { method: "DELETE", headers: header },
+    );
+    if (!res.ok) {
+      var err = await res.json().catch(() => null);
+      throw new Error((err && err.error && err.error.message) || "HTTP " + res.status);
+    }
+    paModal.alert("Field cleared successfully!");
   } catch (e) {
     paModal.alert("Error: " + e.message);
   }

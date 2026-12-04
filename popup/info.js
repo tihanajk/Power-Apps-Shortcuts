@@ -96,7 +96,7 @@ document.addEventListener("DOMContentLoaded", function () {
       title: "Data",
       context: "model",
       items: [
-        { command: "quick_field_update", label: "Quick field update", desc: "Set a field's value on the current record without opening the form." },
+        { command: "quick_field_update", label: "Quick field update", desc: "Set or clear a field's value on the current record without opening the form." },
         {
           command: "touch_field",
           label: "Touch a field (trigger processes)",
