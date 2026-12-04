@@ -150,7 +150,10 @@ function render(d) {
       rowHtml("Form name", d.form.formName),
       rowHtml("Form id", d.form.formId),
       rowHtml("Business process", d.form.processName),
+      rowHtml("Business process id", d.form.processId),
+      rowHtml("Process instance id", d.form.processInstanceId),
       rowHtml("Active stage", d.form.activeStage),
+      rowHtml("Active stage id", d.form.activeStageId),
       rowHtml("Unsaved changes", d.form.isDirty ? "Yes" : "No"),
       rowHtml("Tabs / sections / controls", `${d.form.tabCount} / ${d.form.sectionCount} / ${d.form.controlCount}`),
     ]);

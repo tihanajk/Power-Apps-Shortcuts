@@ -219,7 +219,10 @@ async function showContextInfo() {
         formId: formSelector && formSelector._formId ? formSelector._formId.guid : "",
         isDirty: entity.getIsDirty(),
         processName: "",
+        processId: "",
+        processInstanceId: "",
         activeStage: "",
+        activeStageId: "",
         tabCount: 0,
         sectionCount: 0,
         controlCount: 0,
@@ -242,8 +245,11 @@ async function showContextInfo() {
         if (process && typeof process.getActiveProcess === "function") {
           var activeProcess = process.getActiveProcess();
           form.processName = activeProcess ? activeProcess.getName() : "";
+          form.processId = activeProcess ? String(activeProcess.getId() || "").replace(/[{}]/g, "") : "";
+          if (typeof process.getInstanceId === "function") form.processInstanceId = String(process.getInstanceId() || "").replace(/[{}]/g, "");
           var activeStage = typeof process.getActiveStage === "function" ? process.getActiveStage() : null;
           form.activeStage = activeStage ? activeStage.getName() : "";
+          form.activeStageId = activeStage ? String(activeStage.getId() || "").replace(/[{}]/g, "") : "";
         }
       } catch (e) {}
 
