@@ -36,6 +36,9 @@ function downloadData() {
 
 var search;
 var allVariables = [];
+var solutions = [];
+var solutionCombo = null;
+var LAST_SOLUTION_KEY = "envVarLastSolution";
 
 function getVariables() {
   chrome.runtime.sendMessage(
@@ -44,6 +47,7 @@ function getVariables() {
     },
     function (response) {
       allVariables = response.data.variables;
+      solutions = response.data.solutions || [];
       renderResults(response.data);
     },
   );
@@ -132,12 +136,29 @@ function closeModal() {
 }
 
 function openCreateModal() {
+  var lastSolution = "";
+  try {
+    lastSolution = localStorage.getItem(LAST_SOLUTION_KEY) || "";
+  } catch (e) {}
+  if (!solutions.some((s) => s.uniqueName === lastSolution)) lastSolution = "";
+  var prefixBySolution = {};
+  var solutionOptions = [{ value: "", label: "(none — Default solution)" }].concat(
+    solutions.map((s) => {
+      prefixBySolution[s.uniqueName] = s.prefix;
+      return { value: s.uniqueName, label: s.name + (s.prefix ? ` (${s.prefix})` : "") };
+    }),
+  );
+
   var modal = document.createElement("div");
   modal.className = "modal-overlay";
   modal.id = "create-modal";
   modal.innerHTML = `
     <div class="modal-content">
       <h2 class="modal-title">New environment variable</h2>
+      <div class="modal-field">
+        <label class="modal-label">Solution</label>
+        <div id="create-solution-host"></div>
+      </div>
       <div class="modal-field">
         <label class="modal-label" for="create-display-input">Display Name</label>
         <input id="create-display-input" class="modal-input" type="text" />
@@ -171,10 +192,36 @@ function openCreateModal() {
   `;
 
   document.body.appendChild(modal);
+
+  // Keep the schema name's prefix in sync with the selected solution's publisher, unless the user typed their own.
+  var schemaInput = document.getElementById("create-schema-input");
+  var appliedPrefix = "";
+  function applyPrefix(solutionUniqueName) {
+    var prefix = prefixBySolution[solutionUniqueName] ? prefixBySolution[solutionUniqueName] + "_" : "";
+    var current = schemaInput.value;
+    if (current === "" || current === appliedPrefix) schemaInput.value = prefix;
+    else if (appliedPrefix && current.indexOf(appliedPrefix) === 0) schemaInput.value = prefix + current.slice(appliedPrefix.length);
+    appliedPrefix = prefix;
+    schemaInput.placeholder = "e.g. " + (prefix || "new_") + "myVariable";
+  }
+
+  solutionCombo = paModal.combobox(
+    {
+      options: solutionOptions,
+      defaultValue: lastSolution,
+      placeholder: "Type to search solutions...",
+      onChange: (value) => applyPrefix(value || ""),
+    },
+    modal,
+  );
+  document.getElementById("create-solution-host").appendChild(solutionCombo.element);
+  applyPrefix(lastSolution);
+
   document.getElementById("create-display-input").focus();
 }
 
 function createVariable() {
+  var solutionUniqueName = solutionCombo ? solutionCombo.getValue() : "";
   var displayName = document.getElementById("create-display-input").value.trim();
   var schemaName = document.getElementById("create-schema-input").value.trim();
   var type = document.getElementById("create-type-input").value;
@@ -185,6 +232,10 @@ function createVariable() {
     paModal.alert("Schema name is required");
     return;
   }
+
+  try {
+    localStorage.setItem(LAST_SOLUTION_KEY, solutionUniqueName);
+  } catch (e) {}
 
   var createBtn = document.getElementById("create-save");
   createBtn.disabled = true;
@@ -197,6 +248,7 @@ function createVariable() {
     type: type,
     defaultValue: defaultValue,
     value: value,
+    solutionUniqueName: solutionUniqueName,
   });
 }
 
@@ -243,6 +295,7 @@ chrome.runtime.onMessage.addListener((request) => {
     paModal.alert("Error saving: " + request.error);
   } else if (request.action === "ENV_VAR_REFRESHED") {
     allVariables = request.data.variables;
+    solutions = request.data.solutions || solutions;
     renderResults(request.data);
   }
 });

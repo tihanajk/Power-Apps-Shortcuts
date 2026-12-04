@@ -247,6 +247,7 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
         type: request.type,
         defaultValue: request.defaultValue,
         value: request.value,
+        solutionUniqueName: request.solutionUniqueName,
       };
       execute("CREATE_ENV_VARIABLE", createData);
       break;

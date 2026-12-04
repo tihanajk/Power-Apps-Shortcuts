@@ -187,6 +187,11 @@ td:nth-child(5) {
   box-shadow: 0 0 0 3px rgba(106, 126, 157, 0.15);
 }
 
+/* Shared paModal combobox inside this dialog: drop its top margin so it lines up with the other fields. */
+.modal-field .pa-modal-combobox {
+  margin-top: 0;
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;

@@ -2416,6 +2416,7 @@ async function listEnvironmentVariables(data) {
     {
       type: "GIVE_ME_ENV_VARIABLES",
       variables: variables,
+      solutions: await getUnmanagedSolutions(),
       refresh: isRefresh,
       url: location.href.split("/main")[0],
       envId: Xrm.Utility.getGlobalContext().organizationSettings.bapEnvironmentId,
@@ -2452,6 +2453,24 @@ async function updateEnvironmentVariable(data) {
   }
 }
 
+// Unmanaged, visible solutions (the ones new components can be created in) with their publisher prefix.
+async function getUnmanagedSolutions() {
+  try {
+    var res = await Xrm.WebApi.retrieveMultipleRecords(
+      "solution",
+      "?$select=uniquename,friendlyname&$filter=ismanaged eq false and isvisible eq true&$expand=publisherid($select=customizationprefix)&$orderby=friendlyname asc",
+    );
+    return res.entities.map((s) => ({
+      uniqueName: s.uniquename,
+      name: s.friendlyname || s.uniquename,
+      prefix: (s.publisherid && s.publisherid.customizationprefix) || "",
+    }));
+  } catch (e) {
+    console.warn("Could not load solutions", e);
+    return [];
+  }
+}
+
 async function createEnvironmentVariable(data) {
   try {
     var definition = {
@@ -2463,12 +2482,29 @@ async function createEnvironmentVariable(data) {
       definition.defaultvalue = String(data.defaultValue);
     }
 
-    var created = await Xrm.WebApi.createRecord("environmentvariabledefinition", definition);
+    var definitionId;
+    if (data.solutionUniqueName) {
+      // MSCRM.SolutionUniqueName creates the definition directly inside that solution.
+      var res = await fetch(Xrm.Utility.getGlobalContext().getClientUrl() + "/api/data/v9.2/environmentvariabledefinitions", {
+        method: "POST",
+        headers: Object.assign({}, header, { "MSCRM.SolutionUniqueName": data.solutionUniqueName }),
+        body: JSON.stringify(definition),
+      });
+      if (!res.ok) {
+        var err = await res.json().catch(() => null);
+        throw new Error((err && err.error && err.error.message) || "HTTP " + res.status);
+      }
+      var entityIdHeader = res.headers.get("OData-EntityId") || "";
+      definitionId = (entityIdHeader.match(/\(([0-9a-f-]{36})\)/i) || [])[1];
+    } else {
+      definitionId = (await Xrm.WebApi.createRecord("environmentvariabledefinition", definition)).id;
+    }
 
-    if (data.value != null && data.value !== "") {
+    // The current value is deliberately not added to the solution, so it doesn't travel to other environments.
+    if (definitionId && data.value != null && data.value !== "") {
       await Xrm.WebApi.createRecord("environmentvariablevalue", {
         value: String(data.value),
-        "EnvironmentVariableDefinitionId@odata.bind": `/environmentvariabledefinitions(${created.id})`,
+        "EnvironmentVariableDefinitionId@odata.bind": `/environmentvariabledefinitions(${definitionId})`,
       });
     }
 

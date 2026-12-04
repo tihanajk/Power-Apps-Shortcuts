@@ -313,6 +313,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         type: request.type,
         defaultValue: request.defaultValue,
         value: request.value,
+        solutionUniqueName: request.solutionUniqueName,
       });
     }
   } else if (request.action === "refreshedEnvironmentVariables") {
