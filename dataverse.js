@@ -3276,21 +3276,25 @@ function encodeLogicalNameMarker(index) {
 }
 
 function ensureLogicalNameStyles() {
-  var rev = "2";
+  var rev = "8";
   var existing = document.getElementById("pa-ln-style");
   if (existing && existing.getAttribute("data-rev") === rev) return;
   if (existing) existing.remove();
   var style = document.createElement("style");
   style.id = "pa-ln-style";
   style.setAttribute("data-rev", rev);
-  // display:table puts the badge on its own line below the label while keeping it shrink-to-fit.
+  // display:table puts the badge on its own line below the label while keeping it shrink-to-fit;
+  // flex/align-self/max-height stop it stretching when the parent is a flex container.
   style.textContent =
     ".pa-ln-badge{display:table;margin:2px 0 0;padding:0 6px;border-radius:4px;" +
+    "flex:0 0 auto;align-self:flex-start;height:auto;max-height:18px;box-sizing:border-box;" +
     "font:500 11px/16px ui-monospace,'Cascadia Code',Consolas,monospace;letter-spacing:0;text-transform:none;" +
     "color:#4338ca;background:#eef2ff;border:1px solid #c7d2fe;white-space:nowrap;cursor:copy;user-select:all}" +
+    ".pa-ln-host-row{flex-wrap:wrap!important}" +
+    ".pa-ln-break{flex-basis:100%;width:100%;height:0;margin:0;padding:0}" +
     ".pa-ln-badge:hover{background:#e0e7ff;border-color:#a5b4fc}" +
     ".pa-ln-badge.pa-ln-copied{color:#15803d;background:#dcfce7;border-color:#86efac}" +
-    ".pa-ln-badge-floating{display:table;margin:0 0 3px;border-style:dashed}";
+    ".pa-ln-badge-floating{margin:0 0 4px}";
   (document.head || document.documentElement).appendChild(style);
 }
 
@@ -3366,21 +3370,61 @@ function attachLogicalNameBadges(state) {
     var item = state.items[index];
     if (!item) return;
     inline[index] = true;
+    var isTab = item.kind === "tab";
+    // Fluent tabs keep an aria-hidden bold copy of the name only to reserve width; a badge in it
+    // makes the tab taller and pushes the selected-tab underline down.
+    if (isTab && el.closest('[aria-hidden="true"]')) return;
     if (el.querySelector(':scope > .pa-ln-badge[data-pa-ln="' + index + '"]')) return;
-    el.appendChild(createLogicalNameBadge(index, item, false));
+    // Labels rendered as a horizontal flex row (e.g. subgrid titles) would put the badge beside the
+    // text; let that row wrap and add a full-width break so the badge drops below the label.
+    if (!isTab && isRowFlex(el)) {
+      el.classList.add("pa-ln-host-row");
+      if (!el.querySelector(":scope > .pa-ln-break")) {
+        var br = document.createElement("span");
+        br.className = "pa-ln-break";
+        el.appendChild(br);
+      }
+    }
+    var badge = createLogicalNameBadge(index, item, false);
+    if (isTab) {
+      // The tab element also holds the underline; put the badge right after the name, above the line.
+      badge.classList.add("pa-ln-badge-tab");
+      node.after(badge);
+    } else {
+      el.appendChild(badge);
+    }
   });
 
   // Prefer the inline badge once a label renders; drop any floating fallback for it.
   document.querySelectorAll(".pa-ln-badge-floating").forEach(function (b) {
-    if (inline[b.getAttribute("data-pa-ln")]) b.remove();
+    if (!inline[b.getAttribute("data-pa-ln")]) return;
+    var host = b.parentElement;
+    if (b.nextElementSibling && b.nextElementSibling.classList.contains("pa-ln-break")) b.nextElementSibling.remove();
+    b.remove();
+    if (host && !host.querySelector(":scope > .pa-ln-badge")) host.classList.remove("pa-ln-host-row");
   });
 
   state.items.forEach(function (item, index) {
     if (inline[index] || !item.domName) return;
     if (document.querySelector('.pa-ln-badge[data-pa-ln="' + index + '"]')) return;
     var container = findLogicalNameContainer(item);
-    if (container) container.insertBefore(createLogicalNameBadge(index, item, true), container.firstChild);
+    if (!container) return;
+    var badge = createLogicalNameBadge(index, item, true);
+    container.insertBefore(badge, container.firstChild);
+    // In a horizontal flex container the badge would sit beside the content and push it aside;
+    // wrap the row and break after the badge so it sits on its own line above the content.
+    if (isRowFlex(container)) {
+      container.classList.add("pa-ln-host-row");
+      var br = document.createElement("span");
+      br.className = "pa-ln-break";
+      badge.after(br);
+    }
   });
+}
+
+function isRowFlex(el) {
+  var cs = window.getComputedStyle(el);
+  return /flex/.test(cs.display) && cs.flexDirection.indexOf("column") !== 0;
 }
 
 function toggleLogicalNames(forceEnabled, silent) {
@@ -3406,8 +3450,11 @@ function toggleLogicalNames(forceEnabled, silent) {
     if (state.key === key && forceEnabled === true) return;
     if (state.observer) state.observer.disconnect();
     clearTimeout(state.timer);
-    document.querySelectorAll(".pa-ln-badge").forEach(function (b) {
+    document.querySelectorAll(".pa-ln-badge, .pa-ln-break").forEach(function (b) {
       b.remove();
+    });
+    document.querySelectorAll(".pa-ln-host-row").forEach(function (h) {
+      h.classList.remove("pa-ln-host-row");
     });
     state.items.forEach(function (item) {
       try {
