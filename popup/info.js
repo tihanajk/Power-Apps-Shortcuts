@@ -52,7 +52,7 @@ document.addEventListener("DOMContentLoaded", function () {
         {
           command: "toggle_logical_names",
           label: "Toggle logical names",
-          desc: "Show logical names next to the labels of fields, tabs and sections; run again to restore.",
+          desc: "Show logical names below the labels of fields, tabs and sections; run again to restore.",
           isNew: true,
         },
         { command: "show_dirty_fields", label: "Show unsaved (dirty) fields", desc: "List the fields changed but not yet saved on the form." },
@@ -397,7 +397,7 @@ const CHANGELOG = [
     version: "2.0.0.37",
     notes: [
       "🚦 Environment color banner: color-code each environment (e.g. red for production) with a banner and a tab-title prefix — also on make.powerapps.com and make.powerautomate.com.",
-      "🏷️ Toggle logical names: show each field, tab and section's logical name as a badge next to its label (click to copy).",
+      "🏷️ Toggle logical names: show each field, tab and section's logical name as a badge below its label (click to copy).",
       "🧵 Plugin trace logs: filter by entity, plugin (or *wildcard*) and date range, page 250 at a time, and inspect exceptions.",
       "⭐ Pin favorite actions in this popup; recently used actions appear at the top.",
     ],

@@ -3276,11 +3276,16 @@ function encodeLogicalNameMarker(index) {
 }
 
 function ensureLogicalNameStyles() {
-  if (document.getElementById("pa-ln-style")) return;
+  var rev = "2";
+  var existing = document.getElementById("pa-ln-style");
+  if (existing && existing.getAttribute("data-rev") === rev) return;
+  if (existing) existing.remove();
   var style = document.createElement("style");
   style.id = "pa-ln-style";
+  style.setAttribute("data-rev", rev);
+  // display:table puts the badge on its own line below the label while keeping it shrink-to-fit.
   style.textContent =
-    ".pa-ln-badge{display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;vertical-align:middle;" +
+    ".pa-ln-badge{display:table;margin:2px 0 0;padding:0 6px;border-radius:4px;" +
     "font:500 11px/16px ui-monospace,'Cascadia Code',Consolas,monospace;letter-spacing:0;text-transform:none;" +
     "color:#4338ca;background:#eef2ff;border:1px solid #c7d2fe;white-space:nowrap;cursor:copy;user-select:all}" +
     ".pa-ln-badge:hover{background:#e0e7ff;border-color:#a5b4fc}" +
