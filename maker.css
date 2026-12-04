@@ -2,6 +2,24 @@
    not affected by the page CSP (make.powerautomate.com blocks injected <style>). */
 
 /* --- paModal (shared dialog) --- */
+/* Keep in sync with ensureStyles() in modal.js. Scoped reset first: the portal styles bare div/span/button
+   elements, which leaked padding/margins into the dialog (indented title, gap under the footer). */
+.pa-modal-overlay,
+.pa-modal-overlay *,
+.pa-modal-combobox-list,
+.pa-modal-combobox-list * {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  min-height: 0;
+  min-width: 0;
+  float: none;
+  text-indent: 0;
+  text-transform: none;
+  letter-spacing: normal;
+  text-align: left;
+  box-shadow: none;
+}
 .pa-modal-overlay {
   position: fixed;
   inset: 0;
@@ -121,6 +139,10 @@
 }
 .pa-modal-combobox-item:hover {
   background: #eef2f8;
+}
+.pa-modal-combobox-item.active,
+.pa-modal-combobox-item.active:hover {
+  background: #e8eef6;
 }
 .pa-modal-combobox-empty {
   padding: 7px 10px;

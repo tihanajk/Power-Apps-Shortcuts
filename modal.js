@@ -4,7 +4,7 @@
 (function () {
   // Bump PA_MODAL_REV whenever modal.js changes so an already-open page picks up
   // the new version instead of keeping the copy injected on page load.
-  var PA_MODAL_REV = 3;
+  var PA_MODAL_REV = 6;
   if (window.paModal && window.paModal.__isPaModal && (window.paModal.__rev || 1) >= PA_MODAL_REV) return;
 
   var Z = 2147483647;
@@ -39,7 +39,36 @@
     var style = document.createElement("style");
     style.id = "pa-modal-style";
     style.setAttribute("data-rev", String(PA_MODAL_REV));
-    style.textContent = [
+    style.textContent = modalCss();
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  // Dialogs render inside a shadow root so host-page CSS (e.g. the maker portal's element rules) can't
+  // leak in. A constructed stylesheet is used because pages with a strict CSP block injected <style> tags.
+  var shadowSheet = null;
+  function attachShadowStyles(root) {
+    try {
+      if ("adoptedStyleSheets" in root && typeof CSSStyleSheet === "function" && CSSStyleSheet.prototype.replaceSync) {
+        if (!shadowSheet) {
+          shadowSheet = new CSSStyleSheet();
+          shadowSheet.replaceSync(modalCss());
+        }
+        root.adoptedStyleSheets = [shadowSheet];
+        return;
+      }
+    } catch (e) {
+      /* fall back to a <style> element */
+    }
+    var style = document.createElement("style");
+    style.textContent = modalCss();
+    root.appendChild(style);
+  }
+
+  function modalCss() {
+    return [
+      // Scoped reset: host pages (e.g. Power Automate) style bare div/span/button elements, which leaks
+      // padding/margins into the modal. Same specificity as the class rules below, which come later and win.
+      ".pa-modal-overlay,.pa-modal-overlay *,.pa-modal-combobox-list,.pa-modal-combobox-list *{box-sizing:border-box;margin:0;padding:0;min-height:0;min-width:0;float:none;text-indent:0;text-transform:none;letter-spacing:normal;text-align:left;box-shadow:none}",
       ".pa-modal-overlay{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;z-index:" +
         Z +
         ";font-family:'Segoe UI',system-ui,sans-serif;animation:pa-fade .12s ease}",
@@ -85,11 +114,254 @@
       "@keyframes pa-fade{from{opacity:0}to{opacity:1}}",
       "@keyframes pa-pop{from{transform:translateY(8px) scale(.98);opacity:0}to{transform:none;opacity:1}}",
     ].join("");
-    (document.head || document.documentElement).appendChild(style);
+  }
+
+  // Searchable dropdown used by paModal.form and exposed as paModal.combobox for custom dialogs.
+  // The option list is appended to listHost (position:fixed) so scrolling containers do not clip it.
+  function createCombobox(field, listHost) {
+    var comboWrap = document.createElement("div");
+    comboWrap.className = "pa-modal-combobox";
+    var comboInput = document.createElement("input");
+    comboInput.className = "pa-modal-input";
+    comboInput.type = "text";
+    comboInput.autocomplete = "off";
+    comboInput.setAttribute("role", "combobox");
+    comboInput.setAttribute("aria-autocomplete", "list");
+    comboInput.setAttribute("aria-expanded", "false");
+    if (field.placeholder) comboInput.placeholder = field.placeholder;
+    var comboList = document.createElement("div");
+    comboList.className = "pa-modal-combobox-list";
+    comboList.setAttribute("role", "listbox");
+    comboWrap.appendChild(comboInput);
+    listHost.appendChild(comboList);
+
+    var comboOptions = (field.options || []).map(function (opt) {
+      return {
+        value: opt && opt.value !== undefined ? String(opt.value) : String(opt),
+        label: opt && opt.label !== undefined ? String(opt.label) : String(opt),
+        group: opt && opt.group !== undefined ? String(opt.group) : null,
+      };
+    });
+
+    var comboEntry = {
+      name: field.name,
+      input: comboInput,
+      label: null,
+      field: field,
+      type: "combobox",
+      value: null,
+      group: null,
+      activeIndex: -1,
+      visibleOptions: [],
+    };
+
+    var lastNotified = null;
+    var notifyChange = function () {
+      if (!field.onChange || comboEntry.value === lastNotified) return;
+      lastNotified = comboEntry.value;
+      field.onChange(comboEntry.value);
+    };
+
+    var positionCombo = function () {
+      var r = comboInput.getBoundingClientRect();
+      comboList.style.left = r.left + "px";
+      comboList.style.top = r.bottom + 2 + "px";
+      comboList.style.width = r.width + "px";
+    };
+
+    var reposition = function () {
+      if (comboList.classList.contains("open")) positionCombo();
+    };
+
+    var renderCombo = function (query) {
+      var q = (query || "").toLowerCase();
+      comboList.innerHTML = "";
+      var matches = comboOptions.filter(function (o) {
+        if (comboEntry.group && o.group && o.group !== comboEntry.group) return false;
+        return o.label.toLowerCase().indexOf(q) !== -1;
+      });
+      comboEntry.visibleOptions = matches.slice(0, 200);
+      comboEntry.activeIndex = -1;
+      if (matches.length === 0) {
+        var empty = document.createElement("div");
+        empty.className = "pa-modal-combobox-empty";
+        empty.textContent = "No matches";
+        comboList.appendChild(empty);
+        return;
+      }
+      comboEntry.visibleOptions.forEach(function (o, index) {
+        var item = document.createElement("div");
+        item.className = "pa-modal-combobox-item";
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", "false");
+        item.textContent = o.label;
+        item.addEventListener("mouseenter", function () {
+          setActiveComboOption(index);
+        });
+        item.addEventListener("mousedown", function (e) {
+          e.preventDefault();
+          chooseComboOption(index);
+        });
+        comboList.appendChild(item);
+      });
+    };
+
+    var setActiveComboOption = function (index) {
+      var items = comboList.querySelectorAll(".pa-modal-combobox-item");
+      if (!items.length) {
+        comboEntry.activeIndex = -1;
+        comboInput.removeAttribute("aria-activedescendant");
+        return;
+      }
+      comboEntry.activeIndex = (index + items.length) % items.length;
+      items.forEach(function (item, itemIndex) {
+        var active = itemIndex === comboEntry.activeIndex;
+        item.classList.toggle("active", active);
+        item.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      items[comboEntry.activeIndex].scrollIntoView({ block: "nearest" });
+    };
+
+    var chooseComboOption = function (index) {
+      var option = comboEntry.visibleOptions[index];
+      if (!option) return false;
+      comboEntry.value = option.value;
+      comboInput.value = option.label;
+      closeCombo();
+      notifyChange();
+      return true;
+    };
+
+    var openCombo = function (query) {
+      renderCombo(query);
+      positionCombo();
+      comboList.classList.add("open");
+      comboInput.setAttribute("aria-expanded", "true");
+      window.addEventListener("scroll", reposition, true);
+      window.addEventListener("resize", reposition);
+    };
+
+    var closeCombo = function () {
+      comboList.classList.remove("open");
+      comboInput.setAttribute("aria-expanded", "false");
+      comboInput.removeAttribute("aria-activedescendant");
+      window.removeEventListener("scroll", reposition, true);
+      window.removeEventListener("resize", reposition);
+    };
+
+    comboEntry.handleKeyDown = function (e) {
+      var isOpen = comboList.classList.contains("open");
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isOpen) openCombo(comboInput.value);
+        if (comboEntry.visibleOptions.length) {
+          var nextIndex = comboEntry.activeIndex;
+          if (nextIndex < 0) nextIndex = e.key === "ArrowDown" ? 0 : comboEntry.visibleOptions.length - 1;
+          else nextIndex += e.key === "ArrowDown" ? 1 : -1;
+          setActiveComboOption(nextIndex);
+        }
+        return true;
+      }
+      if (e.key === "Enter" && isOpen) {
+        var typed = comboInput.value.toLowerCase();
+        var exactIndex = comboEntry.visibleOptions.findIndex(function (option) {
+          return option.label.toLowerCase() === typed;
+        });
+        var targetIndex = comboEntry.activeIndex >= 0 ? comboEntry.activeIndex : exactIndex;
+        if (targetIndex < 0 && comboEntry.visibleOptions.length) targetIndex = 0;
+        if (targetIndex >= 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          chooseComboOption(targetIndex);
+          return true;
+        }
+      }
+      return false;
+    };
+
+    comboInput.addEventListener("focus", function () {
+      openCombo("");
+    });
+    comboInput.addEventListener("input", function () {
+      comboEntry.value = null;
+      openCombo(comboInput.value);
+    });
+    comboInput.addEventListener("blur", function () {
+      setTimeout(function () {
+        closeCombo();
+        var typed = comboInput.value.toLowerCase();
+        var exact = comboOptions.find(function (o) {
+          return o.label.toLowerCase() === typed && (!comboEntry.group || !o.group || o.group === comboEntry.group);
+        });
+        if (exact) {
+          comboEntry.value = exact.value;
+          comboInput.value = exact.label;
+        } else if (comboEntry.value) {
+          var cur = comboOptions.find(function (o) {
+            return o.value === comboEntry.value;
+          });
+          if (cur) comboInput.value = cur.label;
+        } else if (!field.allowCustom) {
+          comboInput.value = "";
+        }
+        notifyChange();
+      }, 150);
+    });
+
+    if (field.defaultValue != null) {
+      var defOpt = comboOptions.find(function (o) {
+        return o.value === String(field.defaultValue);
+      });
+      if (defOpt) {
+        comboEntry.value = defOpt.value;
+        comboEntry.group = defOpt.group;
+        comboInput.value = defOpt.label;
+      }
+    }
+    lastNotified = comboEntry.value;
+
+    comboEntry.applyGroupFilter = function (groupValue) {
+      comboEntry.group = groupValue || null;
+      if (comboEntry.value) {
+        var cur = comboOptions.find(function (o) {
+          return o.value === comboEntry.value;
+        });
+        if (cur && cur.group && comboEntry.group && cur.group !== comboEntry.group) {
+          comboEntry.value = null;
+          comboInput.value = "";
+        }
+      }
+      if (comboList.classList.contains("open")) renderCombo(comboInput.value);
+    };
+
+    comboEntry.getValue = function () {
+      if (comboEntry.value) return comboEntry.value;
+      var typed = comboInput.value.toLowerCase();
+      var exact = comboOptions.find(function (o) {
+        return o.label.toLowerCase() === typed && (!comboEntry.group || !o.group || o.group === comboEntry.group);
+      });
+      // allowCustom: free text (e.g. a *wildcard* pattern) is returned as-is.
+      return exact ? exact.value : field.allowCustom ? comboInput.value.trim() : "";
+    };
+
+    comboEntry.element = comboWrap;
+    return comboEntry;
   }
 
   function open(config) {
-    ensureStyles();
+    var host = document.createElement("div");
+    host.setAttribute("data-pa-modal-host", "");
+    // all:initial stops inherited page styles (font, color, line-height) reaching the dialog.
+    host.style.cssText = "all:initial;position:fixed;inset:0;z-index:" + Z + ";";
+    var root = null;
+    try {
+      root = host.attachShadow ? host.attachShadow({ mode: "open" }) : null;
+    } catch (e) {
+      root = null;
+    }
+    if (root) attachShadowStyles(root);
+    else ensureStyles();
 
     return new Promise(function (resolve) {
       var cancelValue =
@@ -275,223 +547,9 @@
           }
 
           if (field.type === "combobox") {
-            var comboWrap = document.createElement("div");
-            comboWrap.className = "pa-modal-combobox";
-            var comboInput = document.createElement("input");
-            comboInput.className = "pa-modal-input";
-            comboInput.type = "text";
-            comboInput.autocomplete = "off";
-            comboInput.setAttribute("role", "combobox");
-            comboInput.setAttribute("aria-autocomplete", "list");
-            comboInput.setAttribute("aria-expanded", "false");
-            if (field.placeholder) comboInput.placeholder = field.placeholder;
-            var comboList = document.createElement("div");
-            comboList.className = "pa-modal-combobox-list";
-            comboList.setAttribute("role", "listbox");
-            comboWrap.appendChild(comboInput);
-            overlay.appendChild(comboList);
-            body.appendChild(comboWrap);
-
-            var comboOptions = (field.options || []).map(function (opt) {
-              return {
-                value: opt && opt.value !== undefined ? String(opt.value) : String(opt),
-                label: opt && opt.label !== undefined ? String(opt.label) : String(opt),
-                group: opt && opt.group !== undefined ? String(opt.group) : null,
-              };
-            });
-
-            var comboEntry = {
-              name: field.name,
-              input: comboInput,
-              label: lbl,
-              field: field,
-              type: "combobox",
-              value: null,
-              group: null,
-              activeIndex: -1,
-              visibleOptions: [],
-            };
-
-            var positionCombo = function () {
-              var r = comboInput.getBoundingClientRect();
-              comboList.style.left = r.left + "px";
-              comboList.style.top = r.bottom + 2 + "px";
-              comboList.style.width = r.width + "px";
-            };
-
-            var reposition = function () {
-              if (comboList.classList.contains("open")) positionCombo();
-            };
-
-            var renderCombo = function (query) {
-              var q = (query || "").toLowerCase();
-              comboList.innerHTML = "";
-              var matches = comboOptions.filter(function (o) {
-                if (comboEntry.group && o.group && o.group !== comboEntry.group) return false;
-                return o.label.toLowerCase().indexOf(q) !== -1;
-              });
-              comboEntry.visibleOptions = matches.slice(0, 200);
-              comboEntry.activeIndex = -1;
-              if (matches.length === 0) {
-                var empty = document.createElement("div");
-                empty.className = "pa-modal-combobox-empty";
-                empty.textContent = "No matches";
-                comboList.appendChild(empty);
-                return;
-              }
-              comboEntry.visibleOptions.forEach(function (o, index) {
-                var item = document.createElement("div");
-                item.className = "pa-modal-combobox-item";
-                item.setAttribute("role", "option");
-                item.setAttribute("aria-selected", "false");
-                item.textContent = o.label;
-                item.addEventListener("mouseenter", function () {
-                  setActiveComboOption(index);
-                });
-                item.addEventListener("mousedown", function (e) {
-                  e.preventDefault();
-                  chooseComboOption(index);
-                });
-                comboList.appendChild(item);
-              });
-            };
-
-            var setActiveComboOption = function (index) {
-              var items = comboList.querySelectorAll(".pa-modal-combobox-item");
-              if (!items.length) {
-                comboEntry.activeIndex = -1;
-                comboInput.removeAttribute("aria-activedescendant");
-                return;
-              }
-              comboEntry.activeIndex = (index + items.length) % items.length;
-              items.forEach(function (item, itemIndex) {
-                var active = itemIndex === comboEntry.activeIndex;
-                item.classList.toggle("active", active);
-                item.setAttribute("aria-selected", active ? "true" : "false");
-              });
-              items[comboEntry.activeIndex].scrollIntoView({ block: "nearest" });
-            };
-
-            var chooseComboOption = function (index) {
-              var option = comboEntry.visibleOptions[index];
-              if (!option) return false;
-              comboEntry.value = option.value;
-              comboInput.value = option.label;
-              closeCombo();
-              return true;
-            };
-
-            var openCombo = function (query) {
-              renderCombo(query);
-              positionCombo();
-              comboList.classList.add("open");
-              comboInput.setAttribute("aria-expanded", "true");
-              window.addEventListener("scroll", reposition, true);
-              window.addEventListener("resize", reposition);
-            };
-
-            var closeCombo = function () {
-              comboList.classList.remove("open");
-              comboInput.setAttribute("aria-expanded", "false");
-              comboInput.removeAttribute("aria-activedescendant");
-              window.removeEventListener("scroll", reposition, true);
-              window.removeEventListener("resize", reposition);
-            };
-
-            comboEntry.handleKeyDown = function (e) {
-              var isOpen = comboList.classList.contains("open");
-              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                e.preventDefault();
-                e.stopPropagation();
-                if (!isOpen) openCombo(comboInput.value);
-                if (comboEntry.visibleOptions.length) {
-                  var nextIndex = comboEntry.activeIndex;
-                  if (nextIndex < 0) nextIndex = e.key === "ArrowDown" ? 0 : comboEntry.visibleOptions.length - 1;
-                  else nextIndex += e.key === "ArrowDown" ? 1 : -1;
-                  setActiveComboOption(nextIndex);
-                }
-                return true;
-              }
-              if (e.key === "Enter" && isOpen) {
-                var typed = comboInput.value.toLowerCase();
-                var exactIndex = comboEntry.visibleOptions.findIndex(function (option) {
-                  return option.label.toLowerCase() === typed;
-                });
-                var targetIndex = comboEntry.activeIndex >= 0 ? comboEntry.activeIndex : exactIndex;
-                if (targetIndex < 0 && comboEntry.visibleOptions.length) targetIndex = 0;
-                if (targetIndex >= 0) {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  chooseComboOption(targetIndex);
-                  return true;
-                }
-              }
-              return false;
-            };
-
-            comboInput.addEventListener("focus", function () {
-              openCombo("");
-            });
-            comboInput.addEventListener("input", function () {
-              comboEntry.value = null;
-              openCombo(comboInput.value);
-            });
-            comboInput.addEventListener("blur", function () {
-              setTimeout(function () {
-                closeCombo();
-                var typed = comboInput.value.toLowerCase();
-                var exact = comboOptions.find(function (o) {
-                  return o.label.toLowerCase() === typed && (!comboEntry.group || !o.group || o.group === comboEntry.group);
-                });
-                if (exact) {
-                  comboEntry.value = exact.value;
-                  comboInput.value = exact.label;
-                } else if (comboEntry.value) {
-                  var cur = comboOptions.find(function (o) {
-                    return o.value === comboEntry.value;
-                  });
-                  if (cur) comboInput.value = cur.label;
-                } else if (!field.allowCustom) {
-                  comboInput.value = "";
-                }
-              }, 150);
-            });
-
-            if (field.defaultValue != null) {
-              var defOpt = comboOptions.find(function (o) {
-                return o.value === String(field.defaultValue);
-              });
-              if (defOpt) {
-                comboEntry.value = defOpt.value;
-                comboEntry.group = defOpt.group;
-                comboInput.value = defOpt.label;
-              }
-            }
-
-            comboEntry.applyGroupFilter = function (groupValue) {
-              comboEntry.group = groupValue || null;
-              if (comboEntry.value) {
-                var cur = comboOptions.find(function (o) {
-                  return o.value === comboEntry.value;
-                });
-                if (cur && cur.group && comboEntry.group && cur.group !== comboEntry.group) {
-                  comboEntry.value = null;
-                  comboInput.value = "";
-                }
-              }
-              if (comboList.classList.contains("open")) renderCombo(comboInput.value);
-            };
-
-            comboEntry.getValue = function () {
-              if (comboEntry.value) return comboEntry.value;
-              var typed = comboInput.value.toLowerCase();
-              var exact = comboOptions.find(function (o) {
-                return o.label.toLowerCase() === typed && (!comboEntry.group || !o.group || o.group === comboEntry.group);
-              });
-              // allowCustom: free text (e.g. a *wildcard* pattern) is returned as-is.
-              return exact ? exact.value : field.allowCustom ? comboInput.value.trim() : "";
-            };
-
+            var comboEntry = createCombobox(field, overlay);
+            comboEntry.label = lbl;
+            body.appendChild(comboEntry.element);
             formInputs.push(comboEntry);
             return;
           }
@@ -582,7 +640,7 @@
 
       function cleanup(result) {
         document.removeEventListener("keydown", onKey, true);
-        overlay.remove();
+        host.remove();
         resolve(result);
       }
 
@@ -637,24 +695,26 @@
       footer.appendChild(okBtn);
 
       function onKey(e) {
+        // Inside the shadow root e.target is retargeted to the host; the real element is first in the path.
+        var target = (e.composedPath && e.composedPath()[0]) || e.target;
         if (e.key === "Escape") {
           e.preventDefault();
           e.stopPropagation();
           cleanup(cancelValue);
         } else if (e.key === "Enter") {
           var focusedCombo = formInputs.find(function (field) {
-            return field.type === "combobox" && field.input === e.target;
+            return field.type === "combobox" && field.input === target;
           });
           if (focusedCombo && focusedCombo.handleKeyDown(e)) return;
           // In a multiline textarea, plain Enter inserts a newline; require Ctrl/Cmd+Enter to submit.
-          var inTextarea = e.target && e.target.tagName === "TEXTAREA";
+          var inTextarea = target && target.tagName === "TEXTAREA";
           if (inTextarea && !(e.ctrlKey || e.metaKey)) return;
           e.preventDefault();
           e.stopPropagation();
           okBtn.click();
         } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
           var focusedCombo = formInputs.find(function (field) {
-            return field.type === "combobox" && field.input === e.target;
+            return field.type === "combobox" && field.input === target;
           });
           if (focusedCombo) focusedCombo.handleKeyDown(e);
         }
@@ -665,7 +725,8 @@
       modal.appendChild(body);
       modal.appendChild(footer);
       overlay.appendChild(modal);
-      (document.body || document.documentElement).appendChild(overlay);
+      (root || host).appendChild(overlay);
+      (document.body || document.documentElement).appendChild(host);
 
       if (input) {
         input.focus();
@@ -699,6 +760,16 @@
     },
     form: function (message, fields, opts) {
       return open(Object.assign({ type: "form", message: message, fields: fields }, opts || {}));
+    },
+    // Standalone searchable dropdown with the same look as paModal.form comboboxes.
+    // field: { options, defaultValue, placeholder, allowCustom, onChange(value) }. Returns { element, input, getValue }.
+    combobox: function (field, listHost) {
+      ensureStyles();
+      var entry = createCombobox(field || {}, listHost || document.body);
+      entry.input.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter") entry.handleKeyDown(e);
+      });
+      return entry;
     },
   };
 })();
