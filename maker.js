@@ -4,6 +4,20 @@
 
 (function () {
   const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  // Behind Defender for Cloud Apps every host gets a .mcas.ms suffix; keep links and API calls on the proxy.
+  const MCAS_SUFFIX = /\.mcas\.ms$/i.test(location.hostname) ? ".mcas.ms" : "";
+  const ORG_HOST_RE = "[a-z0-9-]+\\.crm[0-9]*\\.dynamics\\.com(?:\\.mcas\\.ms)?";
+
+  function makerHostUrl(host) {
+    return "https://" + host + MCAS_SUFFIX;
+  }
+
+  // On a proxied page the org must be reached through the proxy too (direct calls get 401), but org
+  // URLs embedded in the page or in some requests aren't rewritten, so add the suffix when missing.
+  function proxiedOrgUrl(url) {
+    if (!MCAS_SUFFIX || !url || /\.mcas\.ms$/i.test(url)) return url;
+    return url + MCAS_SUFFIX;
+  }
 
   // Reads the environment id from a /environments/{envId}/... maker URL.
   function getEnvId() {
@@ -32,24 +46,24 @@
       },
     ]);
     if (!res || !res.area) return;
-    location.href = `https://make.powerapps.com/environments/${envId}/${res.area}`;
+    location.href = `${makerHostUrl("make.powerapps.com")}/environments/${envId}/${res.area}`;
   }
 
-  // Looks for the environment's runtime org URL (…crm?.dynamics.com) in network
+  // Looks for the environment's runtime org URL (…crm?.dynamics.com, or its .mcas.ms proxy) in network
   // resources or the page markup.
   function detectOrgHost() {
-    const re = /https:\/\/[a-z0-9-]+\.crm[0-9]*\.dynamics\.com/i;
+    const re = new RegExp("https://" + ORG_HOST_RE, "i");
     try {
       const entries = performance.getEntriesByType("resource") || [];
       for (const e of entries) {
         const hit = (e.name || "").match(re);
-        if (hit) return hit[0];
+        if (hit) return proxiedOrgUrl(hit[0]);
       }
     } catch (e) {
       /* ignore */
     }
     const hit = document.documentElement.outerHTML.match(re);
-    return hit ? hit[0] : "";
+    return hit ? proxiedOrgUrl(hit[0]) : "";
   }
 
   // Lists the environment's model-driven apps and opens the chosen one. Falls back
@@ -103,23 +117,24 @@
   // Looks for a Dataverse workflows(<id>) Web API call the portal already made,
   // which gives us both the org host and the workflow id without relying on the URL.
   function findWorkflowFromNetwork() {
-    const re =
-      /https:\/\/([a-z0-9-]+\.crm[0-9]*\.dynamics\.com)\/api\/data\/v9\.\d+\/workflows\(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/i;
+    const re = new RegExp(
+      "https://(" + ORG_HOST_RE + ")/api/data/v9\\.\\d+/workflows\\(([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\)",
+      "i",
+    );
     try {
       const entries = performance.getEntriesByType("resource") || [];
       for (const e of entries) {
         const hit = (e.name || "").match(re);
-        if (hit) return { host: "https://" + hit[1], id: hit[2] };
+        if (hit) return { host: proxiedOrgUrl("https://" + hit[1]), id: hit[2] };
       }
     } catch (e) {
       /* ignore */
     }
     const hit = document.documentElement.outerHTML.match(re);
-    return hit ? { host: "https://" + hit[1], id: hit[2] } : null;
+    return hit ? { host: proxiedOrgUrl("https://" + hit[1]), id: hit[2] } : null;
   }
 
-  // Opens the current cloud flow's definition JSON from the org Web API. A new-tab
-  // navigation reuses the user's org session, so no token is needed here.
+  // Opens the current cloud flow's definition JSON from the org Web API in the in-page viewer.
   function openFlowJson() {
     // Prefer the workflow id/org the portal already fetched; fall back to the URL.
     let host = "";
@@ -147,11 +162,24 @@
 
     const apiUrl = `${host}/api/data/v9.2/workflows(${flowId})?$select=name,clientdata`;
 
-    // Fetch via the background worker (host permissions + org cookies). If that
-    // fails, fall back to opening the raw Web API URL as a new tab.
+    // Fetch via the background worker (host permissions + org cookies) and show it in the in-page viewer.
+    // Only if that fails, offer the raw Web API URL in a new tab (it reuses the browser's org session).
     chrome.runtime.sendMessage({ action: "makerFetchJson", url: apiUrl }, function (res) {
       if (chrome.runtime.lastError || !res || !res.ok || !res.text) {
-        window.open(apiUrl, "_blank");
+        const reason = chrome.runtime.lastError
+          ? chrome.runtime.lastError.message
+          : res && res.status
+            ? "HTTP " + res.status + (res.status === 401 ? " (not signed in to the org from this browser session)" : "")
+            : (res && res.error) || "no response";
+        paModal
+          .confirm(`Couldn't load the flow definition from\n${host}\n\nReason: ${reason}\n\nOpen the raw Web API URL in a new tab instead?`, {
+            title: "Open flow JSON",
+            okText: "Open in new tab",
+            cancelText: "Close",
+          })
+          .then(function (open) {
+            if (open) window.open(apiUrl, "_blank");
+          });
         return;
       }
       let title = "Flow definition";
@@ -443,7 +471,7 @@
         return { value: s.solutionid, label: s.friendlyname || s.uniquename };
       },
       onPick: function (id) {
-        window.open(`https://make.powerapps.com/environments/${envId}/solutions/${id}`, "_blank");
+        window.open(`${makerHostUrl("make.powerapps.com")}/environments/${envId}/solutions/${id}`, "_blank");
       },
     });
   }
@@ -460,7 +488,7 @@
         return { value: w.workflowid, label: w.name };
       },
       onPick: function (id) {
-        window.open(`https://make.powerautomate.com/environments/${envId}/flows/${id}/details`, "_blank");
+        window.open(`${makerHostUrl("make.powerautomate.com")}/environments/${envId}/flows/${id}/details`, "_blank");
       },
     });
   }

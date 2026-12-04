@@ -159,7 +159,7 @@
     }
   ],
   "permissions": ["tabs", "activeTab", "scripting", "clipboardWrite", "storage"],
-  "host_permissions": ["*://*.dynamics.com/*"],
+  "host_permissions": ["*://*.dynamics.com/*", "*://*.dynamics.com.mcas.ms/*"],
   "content_scripts": [
     {
       "matches": ["*://*.dynamics.com/*", "*://*.dynamics.com.mcas.ms/*"],
@@ -171,7 +171,12 @@
       ]
     },
     {
-      "matches": ["*://make.powerapps.com/*", "*://make.powerautomate.com/*"],
+      "matches": [
+        "*://make.powerapps.com/*",
+        "*://make.powerautomate.com/*",
+        "*://make.powerapps.com.mcas.ms/*",
+        "*://make.powerautomate.com.mcas.ms/*"
+      ],
       "js": ["modal.js", "tabs/common.js", "envBanner.js", "maker.js"],
       "css": ["maker.css"]
     }

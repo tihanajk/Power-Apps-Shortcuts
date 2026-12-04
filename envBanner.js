@@ -28,7 +28,7 @@
   var current = null;
   var titleObserver = null;
   var envId = "";
-  var isMaker = /^make\.power(apps|automate)\.com$/i.test(location.hostname);
+  var isMaker = /^make\.power(apps|automate)\.com(\.mcas\.ms)?$/i.test(location.hostname);
   // Extension view pages (tabs/*.html) get the source tab's env id/host via URL params.
   var isViewPage = location.href.indexOf(chrome.runtime.getURL("")) === 0;
   // In modal mode the view is an iframe over the source page, which already shows the banner.
