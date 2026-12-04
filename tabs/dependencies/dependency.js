@@ -317,7 +317,7 @@ function renderDependencies(processes) {
                     <td id="category"><span class="cat-pill" style="--cat:${handleColor(e.category)}">${e.category_display}</span></td>
                     <td id="primary-entity" style="color:#5d699a">${e.primary_entity != "none" ? e.primary_entity : ""}</td>
                     ${modeCell(e)}
-                    ${triggerCell(e.operation)}
+                    ${triggerCell(e)}
                     ${fieldsCell(e.trigger_fields)}
                     ${scopeCell(e.scope)}
                     <td>
@@ -369,15 +369,25 @@ function modeCell(e) {
   return detailTd(plain, html, "cell-stack");
 }
 
-function triggerCell(operation) {
-  if (!operation) return detailTd("");
-  var html = operation
+// Flows show their trigger type (Scheduled, HTTP, Instant, Dataverse, …) before any Create/Update/Delete chips.
+function triggerCell(e) {
+  var operation = e.operation || "";
+  var flowTrigger = e.flow_trigger || "";
+  var detail = e.flow_trigger_detail || "";
+  if (!operation && !flowTrigger) return detailTd("");
+  var ops = operation
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean)
     .map((o) => `<span class="op-chip op-${o.toLowerCase().replace(/[^a-z]/g, "")}">${escapeHtml(o)}</span>`)
     .join("");
-  return detailTd(operation, html, "cell-wrap");
+  if (!flowTrigger) return detailTd(operation, ops, "cell-wrap");
+  var plain = [flowTrigger + (operation ? ": " + operation : ""), detail].filter(Boolean).join(" — ");
+  var html =
+    `<span class="flow-trigger-pill ${flowTrigger.toLowerCase().replace(/[^a-z]/g, "")}">${escapeHtml(flowTrigger)}</span>` +
+    (ops ? `<span class="flow-trigger-ops">${ops}</span>` : "") +
+    (detail ? `<span class="sub-text">${escapeHtml(detail)}</span>` : "");
+  return detailTd(plain, html, "cell-stack");
 }
 
 function fieldsCell(fields) {

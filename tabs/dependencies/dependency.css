@@ -286,11 +286,13 @@
 }
 
 .legend-item .op-chip,
-.legend-item .field-chip {
+.legend-item .field-chip,
+.legend-item .flow-trigger-pill {
   margin: 0;
 }
 
 .legend-sep {
+  flex: none;
   width: 1px;
   height: 16px;
   background: var(--color-border);
@@ -563,6 +565,7 @@ table#main tbody td.cell-stack > span {
 
 .mode-pill,
 .scope-pill,
+.flow-trigger-pill,
 .op-chip {
   display: inline-block;
   padding: 1px 8px;
@@ -651,4 +654,41 @@ table#main tbody td.cell-stack > span {
   color: #0f766e;
   background: #f0fdfa;
   border-color: #99f6e4;
+}
+
+.flow-trigger-pill {
+  color: #374151;
+  background: #f3f4f6;
+  border-color: #d1d5db;
+}
+
+.flow-trigger-pill.scheduled {
+  color: #9a3412;
+  background: #fff7ed;
+  border-color: #fdba74;
+}
+
+.flow-trigger-pill.http {
+  color: #6d28d9;
+  background: #f5f3ff;
+  border-color: #c4b5fd;
+}
+
+.flow-trigger-pill.instant,
+.flow-trigger-pill.powerapps,
+.flow-trigger-pill.copilotstudio {
+  color: #0e7490;
+  background: #ecfeff;
+  border-color: #a5f3fc;
+}
+
+.flow-trigger-pill.dataverse,
+.flow-trigger-pill.automated {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+
+table#main tbody td.cell-stack > span.flow-trigger-ops {
+  margin-top: 3px;
 }

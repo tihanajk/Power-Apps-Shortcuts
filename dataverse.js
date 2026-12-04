@@ -1525,6 +1525,92 @@ async function getAllFields() {
   );
 }
 
+// Dataverse trigger ("When a row is added, modified or deleted") change types and scopes.
+var FLOW_DV_MESSAGES = {
+  1: "Create",
+  2: "Delete",
+  3: "Update",
+  4: "Create, Update",
+  5: "Create, Delete",
+  6: "Update, Delete",
+  7: "Create, Update, Delete",
+};
+var FLOW_DV_SCOPES = { 1: "User", 2: "Business Unit", 3: "Parent: Child BU", 4: "Organization" };
+var FLOW_CONNECTOR_NAMES = {
+  commondataserviceforapps: "Dataverse",
+  commondataservice: "Dataverse (legacy)",
+  sharepointonline: "SharePoint",
+  office365: "Outlook",
+  teams: "Teams",
+  onedriveforbusiness: "OneDrive",
+  approvals: "Approvals",
+  flowpush: "Notifications",
+};
+
+// Reads the trigger from a cloud flow's clientdata definition.
+function describeFlowTrigger(clientdata) {
+  var def = JSON.parse(clientdata || "{}");
+  var triggers = (def.properties && def.properties.definition && def.properties.definition.triggers) || {};
+  var name = Object.keys(triggers)[0];
+  if (!name) return null;
+  var t = triggers[name] || {};
+  var type = (t.type || "").toLowerCase();
+  var kind = (t.kind || "").toLowerCase();
+  var result = { kind: "", detail: "", operations: "", fields: "" };
+
+  if (type === "recurrence") {
+    var r = t.recurrence || {};
+    result.kind = "Scheduled";
+    if (r.frequency) result.detail = "Every " + (r.interval || 1) + " " + r.frequency;
+  } else if (type === "request") {
+    if (!kind || kind === "http") result.kind = "HTTP";
+    else if (kind === "button") result.kind = "Instant";
+    else if (kind.indexOf("powerapp") === 0) result.kind = "Power Apps";
+    else if (kind === "virtualagent" || kind === "skills") result.kind = "Copilot Studio";
+    else result.kind = "Instant";
+    if (kind && result.kind === "Instant" && kind !== "button") result.detail = t.kind;
+  } else {
+    var host = (t.inputs && t.inputs.host) || {};
+    var connector = String(host.apiId || host.connectionName || "")
+      .split("/")
+      .pop()
+      .replace(/^shared_/, "");
+    var params = (t.inputs && t.inputs.parameters) || {};
+    if (connector === "commondataserviceforapps" && params["subscriptionRequest/message"] != null) {
+      result.kind = "Dataverse";
+      result.operations = FLOW_DV_MESSAGES[params["subscriptionRequest/message"]] || "";
+      result.fields = params["subscriptionRequest/filteringattributes"] || "";
+      result.detail = [params["subscriptionRequest/entityname"], FLOW_DV_SCOPES[params["subscriptionRequest/scope"]]]
+        .filter(Boolean)
+        .join(" · ");
+    } else {
+      result.kind = "Automated";
+      result.detail = [FLOW_CONNECTOR_NAMES[connector] || connector, host.operationId].filter(Boolean).join(" · ");
+    }
+  }
+  return result;
+}
+
+async function getFlowTriggers(flowIds) {
+  var map = {};
+  for (var i = 0; i < flowIds.length; i += 25) {
+    var filter = flowIds
+      .slice(i, i + 25)
+      .map((id) => "workflowid eq " + id)
+      .join(" or ");
+    var res = await Xrm.WebApi.retrieveMultipleRecords("workflow", "?$select=workflowid,clientdata&$filter=" + filter);
+    res.entities.forEach((w) => {
+      try {
+        var t = describeFlowTrigger(w.clientdata);
+        if (t) map[w.workflowid] = t;
+      } catch (e) {
+        /* unparsable clientdata */
+      }
+    });
+  }
+  return map;
+}
+
 function getBusinessRuleFormId(e) {
   var id = e["processtriggerformid"] || e["_processtriggerformid_value"];
   return id ? String(id).replace(/[{}]/g, "").toLowerCase() : "";
@@ -1690,6 +1776,23 @@ async function listFlowDependencies() {
         scope: scope,
       });
     });
+
+    var flowIds = processes.filter((p) => p.category === 5).map((p) => p.id);
+    if (flowIds.length) {
+      try {
+        var flowTriggers = await getFlowTriggers(flowIds);
+        processes.forEach((p) => {
+          var t = p.category === 5 && flowTriggers[p.id];
+          if (!t) return;
+          p.flow_trigger = t.kind;
+          p.flow_trigger_detail = t.detail;
+          p.operation = t.operations;
+          p.trigger_fields = t.fields;
+        });
+      } catch (err) {
+        console.warn("Could not read flow triggers", err);
+      }
+    }
   }
 
   // PLUGIN STEPS
