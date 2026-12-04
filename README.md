@@ -62,7 +62,7 @@ Your choice is remembered across sessions.
 - **Locate Field on Form** — Highlights and scrolls to a chosen field on the current form so you can find it quickly.
 - **Open Entity List** — Prompts for an entity (table) logical name and opens its list view in a new tab.
 - **Open Record** — Prompts for an entity name and record GUID, then opens that specific record in a new tab.
-- **Quick Field Update** — Lets you update a field value on the current record directly, without opening the full editor.
+- **Quick Field Update** — Lets you set or clear a field value on the current record directly, without opening the full editor.
 - **Touch a Field** — Re-saves a field with its current value (no data change) to trigger plugins, workflows, or flows registered on the record's update.
 - **Toggle Ribbon Debug** — Opens a dashboard showing whether command-bar (ribbon) debugging is On or Off, with a switch to flip it. Applying adds or removes `&ribbondebug=true` from the URL and reloads.
 - **Inspect Ribbon Buttons** — Lists every ribbon (command bar) button for the current table and, for each one, the JavaScript function it calls, a link to open that web resource code, and its visibility logic (enable and display rules). Reads the classic ribbon definitions via `RetrieveEntityRibbon`.
@@ -73,7 +73,7 @@ Your choice is remembered across sessions.
 
 - **Execute Retrieve with FetchXML** — Runs a FetchXML query against the environment and shows the returned records.
 - **Display All Fields** — Lists every field on the current record along with its values, including those not shown on the form. Each field is tagged with symbols (hover for a tooltip): 🟢 on form, 🔑 alternate key, ©️ calculated, ®️ rollup, and 🌀 Power Fx (pfx). Clicking ©️ or ®️ opens the field's native formula editor; clicking 🌀 shows its Power Fx formula. Results can be exported to Excel.
-- **List Field Dependencies** — Shows components that reference the keyword (e.g. a field logical name): Flows, Plugins, Workflows, Business Rules, BPFs, Actions, and Environment Variables. Each result shows its primary entity, sync/async mode, trigger operations, trigger fields, scope (e.g. business rule level), and status, with sortable columns. You can also opt in to scan unmanaged JavaScript/HTML **web resource files** (a longer-running operation, with an optional name filter to narrow the scan); matching web resources open in an in-app code viewer with syntax highlighting and the keyword highlighted, match-to-match navigation (Enter / Shift+Enter), and a button to download the file. Results show the search execution time and can be filtered by type, active state, and text.
+- **List Field Dependencies** — Shows components that reference the keyword (e.g. a field logical name): Flows, Plugins, Workflows, Business Rules, BPFs, Actions, and Environment Variables. Each result shows its primary entity, sync/async mode, trigger operations, trigger fields, scope (e.g. business rule level), and status, with sortable columns. Cloud flow results include the trigger type and trigger details. You can also opt in to scan unmanaged JavaScript/HTML **web resource files** (a longer-running operation, with an optional name filter to narrow the scan); matching web resources open in an in-app code viewer with syntax highlighting and the keyword highlighted, match-to-match navigation (Enter / Shift+Enter), and a button to download the file. Results show the search execution time and can be filtered by type, active state, and text.
 
   ![Field dependencies](img/screenshots/dependencies.png)
 
@@ -82,13 +82,13 @@ Your choice is remembered across sessions.
   ![Web resource code viewer](img/screenshots/webresource-viewer.png)
 
 - **Copy Record GUID to Clipboard** — Copies the current record's GUID to your clipboard (reads it from the URL or the form).
-- **Show Environment & Form Info** — Shows context details for the current page: app, environment, org, and user, plus the current form and record information.
+- **Show Environment & Form Info** — Shows context details for the current page: app, environment, org, and user, plus the current form and record information, including business process, process instance, active stage, and their IDs.
 - **Add Web Resource to a Solution** — Adds a web resource to a chosen solution.
 - **Open Solution in Power Apps** — Prompts for a solution and opens it in the maker portal.
 - **List Plugin Steps** — Lists the registered plugin steps for a chosen plugin assembly, service endpoint, or webhook. The picker can be filtered by managed or unmanaged, and service endpoints show their URL, contract, and message format alongside each step. Each step has a **turn on / turn off** button to enable or disable it (after a confirmation), and results can be exported to Excel.
 - **List Script Events on the Form** — Lists the JavaScript event handlers (OnLoad, OnChange, OnSave, etc.) wired up on the current form. Script libraries open in an in-app, resizable, syntax-highlighted code viewer (with a download button) instead of a new tab.
 - **Disable Form Event Handlers** — Opens a dashboard with a status pill (Enabled/Disabled) and toggle for each handler type — all handlers, OnLoad, OnSave, OnChange, and business rules — so you can see what's currently suppressed and switch it. Applying sets the `flags=DisableFormHandlers` URL flag accordingly and reloads; turning everything back on removes the flag.
-- **List Environment Variables** — Lists all environment variables and lets you view and edit their current and default values, or create a new environment variable (name, type, default and current value).
+- **List Environment Variables** — Lists all environment variables and lets you view and edit their current and default values, or create a new environment variable (name, type, default and current value). Creating a variable lets you choose the solution and publisher prefix.
 - **List Form Layout** — Displays the structure of the current form: tabs, sections, and controls. Results can be exported to Excel.
 - **Display Audit History for the Record** — Shows the audit history (changes over time) for the current record.
 
@@ -106,6 +106,7 @@ Your choice is remembered across sessions.
 ### Maker Portal shortcuts (make.powerapps.com / make.powerautomate.com)
 
 These work on the **Maker Portal** (make.powerapps.com) and **Power Automate** (make.powerautomate.com), which don't expose the model-driven form API — so they're URL/navigation based. They have no default keys; assign your own from your browser's extension shortcuts page.
+Maker shortcuts also work when these sites are accessed through Microsoft Defender for Cloud Apps proxy URLs ending in `.mcas.ms`.
 
 - **Go to Maker Area** — Jumps to Solutions, Tables, Apps, Cloud flows, Connections, connection references or custom connectors for the current environment.
 - **Open App** — Detects this environment's runtime org URL (`…crm.dynamics.com`) from the page, lists its model-driven apps and opens the one you pick (falls back to the org root if the list can't be fetched).

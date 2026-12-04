@@ -33,7 +33,6 @@ document.addEventListener("DOMContentLoaded", function () {
           command: "show_context_info",
           label: "Environment & form info",
           desc: "Show app, environment, org, user and current form/record details.",
-          isNew: true,
         },
         {
           command: "env_banner",
@@ -76,7 +75,6 @@ document.addEventListener("DOMContentLoaded", function () {
           command: "disable_form_handlers",
           label: "Disable form event handlers",
           desc: "Add the DisableFormHandlers flag to disable all handlers or a specific OnLoad/OnSave/OnChange/business rule.",
-          isNew: true,
         },
         { command: "ribbon_debug", label: "Toggle ribbon debug", desc: "Turn Dataverse ribbon debugging on or off for this page." },
         {
@@ -88,7 +86,6 @@ document.addEventListener("DOMContentLoaded", function () {
           command: "show_business_rule",
           label: "Open business rule code",
           desc: "When a business rule designer is open, show its definition (clientdata JSON or xaml).",
-          isNew: true,
         },
       ],
     },
@@ -124,7 +121,6 @@ document.addEventListener("DOMContentLoaded", function () {
           command: "list_plugins",
           label: "List plugin steps",
           desc: "Show registered plugin steps, service endpoints and webhooks in a tree.",
-          isNew: true,
         },
         {
           command: "list_trace_logs",
@@ -149,31 +145,26 @@ document.addEventListener("DOMContentLoaded", function () {
           command: "maker_navigate",
           label: "Go to maker area",
           desc: "Jump to Solutions, Tables, Apps, Cloud flows or Connections for this environment.",
-          isNew: true,
         },
         {
           command: "maker_open_app_host",
           label: "Open app",
           desc: "Pick a model-driven app in this environment and open it (detects the org URL from the page).",
-          isNew: true,
         },
         {
           command: "maker_open_flow_json",
           label: "Open flow JSON",
           desc: "When a cloud flow is open (Power Apps or Power Automate), open its definition JSON from the org Web API.",
-          isNew: true,
         },
         {
           command: "maker_open_solution",
           label: "Open solution",
           desc: "Pick a solution in this environment and open it in the maker portal.",
-          isNew: true,
         },
         {
           command: "maker_open_flow",
           label: "Open flow in Power Automate",
           desc: "Pick a cloud flow in this environment and open it in Power Automate.",
-          isNew: true,
         },
         {
           command: "env_banner",
@@ -393,6 +384,16 @@ document.addEventListener("DOMContentLoaded", function () {
 // Changelog shown in the "What's new" popup. Add a new entry at the top whenever
 // something major ships; only the most recent 5 versions are displayed.
 const CHANGELOG = [
+  {
+    version: "2.0.0.38",
+    notes: [
+      "🧹 Quick field update can now clear a field value.",
+      "🧭 Environment & form info includes business process, process instance and active stage IDs.",
+      "🔗 Process dependencies now show cloud flow trigger types.",
+      "🌱 Creating an environment variable lets you pick a solution and applies the solution publisher prefix.",
+      "🛡️ Maker Portal and environment banner features now support Defender for Cloud Apps .mcas.ms proxy URLs.",
+    ],
+  },
   {
     version: "2.0.0.37",
     notes: [
