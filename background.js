@@ -14,6 +14,7 @@ var optionsRecordId = "";
 var optionsPrimaryName = "";
 var securityData = [];
 var doneFetchingSecurity = false;
+var tableAccessData = null;
 var fetchData = [];
 var entityName = "";
 var fetchUrl = "";
@@ -121,6 +122,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.first) openView("tabs/security/security.html");
   } else if (request.action === "GET_SECURITY") {
     sendResponse({ roles: securityData, last: doneFetchingSecurity, orgId: orgId, envId: envId, url: securityUrl });
+  } else if (request.action === "showTableAccess") {
+    tableAccessData = request.data;
+    openView("tabs/tableAccess/tableAccess.html");
+  } else if (request.action === "GET_TABLE_ACCESS") {
+    sendResponse({ data: tableAccessData });
   } else if (request.action === "showRetrieveResult") {
     entityName = request.entityName;
     fetchUrl = request.url;
@@ -471,6 +477,9 @@ function handleCommand(command) {
       break;
     case "list_securityroles":
       sendMessageToTab("listSecurityRoles");
+      break;
+    case "user_table_access":
+      sendMessageToTab("userTableAccess");
       break;
     case "quick_field_update":
       sendMessageToTab("quickFieldUpdate");

@@ -1,0 +1,221 @@
+.access-titlebar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.access-titlebar h1 {
+  margin: 0;
+}
+
+#user {
+  margin: 8px 0 0;
+  color: #435b7a;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+#user:empty {
+  display: none;
+}
+
+.access-link-error {
+  color: #a4262c;
+  font-size: 0.875rem;
+}
+
+.access-explanation {
+  margin: 14px 0;
+  color: #435164;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.access-explanation p {
+  margin: 0 0 6px;
+}
+
+.access-explanation p:last-child {
+  margin-bottom: 0;
+}
+
+.access-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.access-search #search {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin: 0;
+}
+
+.access-count {
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
+.access-empty {
+  padding: 24px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+#access-content .table-container {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+#access-content .table-wrapper {
+  overflow: auto;
+}
+
+#main {
+  width: 100%;
+  min-width: 1450px;
+  max-width: none;
+  border: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+}
+
+#main th {
+  padding: 10px 12px;
+  position: sticky;
+  top: 0;
+  white-space: nowrap;
+}
+
+#main th:first-child {
+  width: 190px;
+}
+
+#main th:nth-child(2) {
+  width: 220px;
+}
+
+#main th:nth-child(3) {
+  width: 150px;
+}
+
+#main td {
+  padding: 9px 12px;
+  vertical-align: middle;
+}
+
+#main tbody tr.access-summary,
+#main tbody tr.access-summary:nth-child(even) {
+  background: #eaf0f7;
+}
+
+#main tbody tr.access-summary td {
+  border-top: 2px solid #c7d4e4;
+  color: #30455f;
+}
+
+#main tbody tr.access-summary:first-child td {
+  border-top: 0;
+}
+
+.access-table-name,
+.access-role-name,
+.access-role-source,
+.access-detail {
+  display: block;
+}
+
+.access-table-name,
+.access-role-name {
+  font-weight: 600;
+}
+
+a.access-role-name {
+  color: #275b91;
+}
+
+.access-detail {
+  margin-top: 3px;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+}
+
+.access-role-source {
+  margin-top: 3px;
+  color: #435b7a;
+  font-size: 0.75rem;
+}
+
+.access-role-id {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-weight: 400;
+}
+
+.access-scope {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.access-scope svg {
+  width: 20px;
+  height: 20px;
+}
+
+.access-scope-none { color: #b00020; }
+.access-scope-user { color: #696f74; }
+.access-scope-business { color: #125d9b; }
+.access-scope-organization { color: #087318; }
+.access-scope-filter { color: #70419b; }
+
+.access-legend-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-bottom: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.access-legend-title {
+  color: var(--color-text);
+  font-size: 0.8rem;
+}
+
+.access-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  color: #435b7a;
+  font-size: 0.8rem;
+}
+
+.access-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#main .col-resizer {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+#main .col-resizer:hover,
+#main .col-resizer.resizing {
+  background: rgba(255, 255, 255, 0.3);
+}

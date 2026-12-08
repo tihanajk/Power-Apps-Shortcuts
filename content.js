@@ -77,6 +77,10 @@ chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
       execute("LIST_SECURITY_ROLES");
       break;
 
+    case "userTableAccess":
+      execute("USER_TABLE_ACCESS");
+      break;
+
     case "quickFieldUpdate":
       execute("QUICK_FIELD_UPDATE");
       break;
@@ -730,6 +734,8 @@ window.addEventListener("message", (event) => {
       recordId: event.data.recordId,
       primaryName: event.data.primaryName,
     });
+  } else if (event.source === window && event.data.type === "GIVE_ME_TABLE_ACCESS") {
+    chrome.runtime.sendMessage({ action: "showTableAccess", data: event.data.data });
   } else if (event.source === window && event.data.type === "GIVE_ME_SECURITY") {
     chrome.runtime.sendMessage({
       action: "showSecurity",

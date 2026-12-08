@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Table access by user and role</title>
+    <link rel="stylesheet" href="../common.css" />
+    <link rel="stylesheet" href="tableAccess.css" />
+  </head>
+  <body>
+    <div id="header">
+      <div class="access-titlebar">
+        <div>
+          <h1>Table access by user and role</h1>
+          <p id="user"></p>
+        </div>
+        <button type="button" id="downloadBtn">Export to Excel</button>
+      </div>
+      <p id="access-link-error" class="access-link-error" role="alert" hidden></p>
+      <div class="access-explanation">
+        <p><strong>All role grants</strong> shows the highest standard access level granted by the selected user's direct and team roles for each privilege. Record filters and unknown levels are shown separately because they cannot be ranked with the standard levels. The rows below show each role's grants, with the team name under each team-assigned role; the None icon means that role does not grant it.</p>
+        <p>For example, if one role grants Read at User level and another grants Read at Organization level, the summary shows Organization. Removing one role may not remove access granted by another. The summary includes all roles even when search hides some role rows. Business unit scopes from different assignments can cover different units.</p>
+        <p>These are role privileges, not a definitive check of access to individual records. Ownership, sharing, team membership and other restrictions can affect actual access.</p>
+      </div>
+      <div class="access-legend-section">
+        <strong class="access-legend-title">Access levels</strong>
+        <div id="access-legend" class="access-legend" aria-label="Privilege scope legend"></div>
+      </div>
+      <div class="access-search">
+        <input id="search" placeholder="Search tables, roles or teams" aria-label="Search tables, roles or teams" type="text" />
+        <span id="access-count" class="access-count" aria-live="polite"></span>
+      </div>
+    </div>
+    <div id="access-content">Loading…</div>
+    <script src="../../xlsx.full.min.js"></script>
+    <script src="../../excelHelper.js"></script>
+    <script src="../common.js"></script>
+    <script src="tableAccess.js"></script>
+    <script src="../../envBanner.js"></script>
+  </body>
+</html>

@@ -135,6 +135,12 @@ document.addEventListener("DOMContentLoaded", function () {
         },
         { command: "open_solution", label: "Open solution in Power Apps", desc: "Pick a solution and open it in the maker portal." },
         { command: "list_securityroles", label: "List security roles", desc: "List the current user's and teams' security roles." },
+        {
+          command: "user_table_access",
+          label: "Table access by user and role",
+          desc: "Inspect table privileges for a user's direct and team security roles.",
+          isNew: true,
+        },
       ],
     },
     {
@@ -384,6 +390,12 @@ document.addEventListener("DOMContentLoaded", function () {
 // Changelog shown in the "What's new" popup. Add a new entry at the top whenever
 // something major ships; only the most recent 5 versions are displayed.
 const CHANGELOG = [
+  {
+    version: "2.0.0.39",
+    notes: [
+      "🔐 Inspect table privileges for a user, broken down by direct and team security roles.",
+    ],
+  },
   {
     version: "2.0.0.38",
     notes: [

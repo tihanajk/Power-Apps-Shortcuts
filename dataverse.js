@@ -757,6 +757,138 @@ async function getOptionSetsMetadata(url, entityName) {
   return data;
 }
 
+async function getTableAccessPages(entity, query) {
+  var records = [];
+  do {
+    var page = await Xrm.WebApi.retrieveMultipleRecords(entity, query);
+    records.push.apply(records, page.entities);
+    if (page.fetchXmlPagingCookie && !page.nextLink) {
+      throw new Error("Too many role assignments to retrieve in one page.");
+    }
+    query = page.nextLink ? "?" + page.nextLink.split("?").slice(1).join("?") : "";
+  } while (query);
+  return records;
+}
+
+async function getTableAccessJson(url) {
+  var response = await fetch(url, { method: "GET", headers: header });
+  var data = await response.json();
+  if (!response.ok || data.error) {
+    throw new Error((data.error && data.error.message) || "HTTP " + response.status);
+  }
+  return data;
+}
+
+async function showUserTableAccess() {
+  try {
+    var users = await getTableAccessPages("systemuser", "?$select=systemuserid,fullname,domainname&$orderby=fullname");
+    var options = users.map(function (user) {
+      return {
+        value: user.systemuserid,
+        label: (user.fullname || user.systemuserid) + (user.domainname ? " (" + user.domainname + ")" : ""),
+      };
+    });
+    if (!options.length) {
+      await paModal.alert("No users are available to select.");
+      return;
+    }
+
+    var context = Xrm.Utility.getGlobalContext();
+    var orgId = context.organizationSettings && context.organizationSettings.organizationId;
+    var currentId = context.userSettings.userId.replace(/[{}]/g, "").toLowerCase();
+    var current = options.find(function (option) { return option.value.toLowerCase() === currentId; });
+    var selection = await paModal.form("Table access by user and role", [
+      { name: "user", label: "User", type: "combobox", options: options, defaultValue: current ? current.value : options[0].value, placeholder: "Type to search users..." },
+    ]);
+    if (!selection) return;
+    var selected = options.find(function (option) { return option.value === selection.user; });
+    if (!selected || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(selected.value)) {
+      await paModal.alert("Select a valid user.");
+      return;
+    }
+
+    var directXml = `<fetch><entity name="role"><attribute name="name"/><attribute name="roleid"/><link-entity name="systemuserroles" from="roleid" to="roleid" intersect="true"><filter><condition attribute="systemuserid" operator="eq" value="${selected.value}"/></filter></link-entity></entity></fetch>`;
+    var teamXml = `<fetch><entity name="role"><attribute name="name"/><attribute name="roleid"/><link-entity name="teamroles" from="roleid" to="roleid" intersect="true"><link-entity name="team" from="teamid" to="teamid" alias="t"><attribute name="name"/><attribute name="teamid"/><link-entity name="teammembership" from="teamid" to="teamid" intersect="true"><filter><condition attribute="systemuserid" operator="eq" value="${selected.value}"/></filter></link-entity></link-entity></link-entity></entity></fetch>`;
+    var direct = await getTableAccessPages("role", "?fetchXml=" + directXml);
+    var teams = await getTableAccessPages("role", "?fetchXml=" + teamXml);
+    var roles = direct.map(function (role) {
+      return { id: role.roleid, name: role.name, source: "Direct" };
+    }).concat(teams.map(function (role) {
+      var team = role["t.name"] || role["t.teamid"];
+      if (!team) throw new Error("Could not identify the team assigned to role " + role.name + ".");
+      return { id: role.roleid, name: role.name, source: "Team: " + team };
+    }));
+
+    if (!roles.length) {
+      window.postMessage({ type: "GIVE_ME_TABLE_ACCESS", data: { user: selected.label, roles: 0, orgId: orgId, rows: [] } }, "*");
+      return;
+    }
+
+    var base = Xrm.Utility.getGlobalContext().getClientUrl() + "/api/data/v9.2/";
+    var metadata = [];
+    var next = base + "EntityDefinitions?$select=LogicalName,DisplayName,Privileges";
+    while (next) {
+      var page = await getTableAccessJson(next);
+      if (!Array.isArray(page.value)) throw new Error("Table metadata response did not contain a result list.");
+      metadata.push.apply(metadata, page.value);
+      next = page["@odata.nextLink"] || "";
+    }
+    if (!metadata.some(function (table) { return Array.isArray(table.Privileges); })) {
+      throw new Error("Table privilege metadata was not returned.");
+    }
+
+    var privilegesById = {};
+    metadata.forEach(function (table) {
+      (table.Privileges || []).forEach(function (privilege) {
+        if (!privilege.PrivilegeId) return;
+        var type = String(privilege.PrivilegeType || "").split(".").pop();
+        var typeNames = { 1: "Create", 2: "Read", 3: "Write", 4: "Delete", 5: "Assign", 6: "Share", 7: "Append", 8: "AppendTo" };
+        type = typeNames[type] || type;
+        if (!["Create", "Read", "Write", "Delete", "Assign", "Share", "Append", "AppendTo"].includes(type)) return;
+        var id = privilege.PrivilegeId.replace(/[{}]/g, "").toLowerCase();
+        if (!privilegesById[id]) privilegesById[id] = [];
+        privilegesById[id].push({
+          table: table.LogicalName,
+          displayName: (table.DisplayName && table.DisplayName.UserLocalizedLabel && table.DisplayName.UserLocalizedLabel.Label) || table.LogicalName,
+          type: type,
+        });
+      });
+    });
+
+    var rolePrivileges = {};
+    for (var role of roles) {
+      if (!role.id) throw new Error("A security role is missing its ID.");
+      if (!rolePrivileges[role.id]) {
+        var result = await getTableAccessJson(base + "RetrieveRolePrivilegesRole(RoleId=" + role.id + ")");
+        if (!Array.isArray(result.RolePrivileges)) throw new Error("Privileges were not returned for role " + role.name + ".");
+        rolePrivileges[role.id] = result.RolePrivileges;
+      }
+    }
+
+    var rows = [];
+    roles.forEach(function (role) {
+      var tables = {};
+      rolePrivileges[role.id].forEach(function (privilege) {
+        var matches = privilegesById[String(privilege.PrivilegeId || "").replace(/[{}]/g, "").toLowerCase()] || [];
+        matches.forEach(function (match) {
+          if (!tables[match.table]) tables[match.table] = { table: match.table, displayName: match.displayName, role: role.name, roleId: role.id, source: role.source, access: {} };
+          var depth = String(privilege.Depth == null ? "" : privilege.Depth).split(".").pop();
+          var depthNames = { 0: "User", 1: "Business unit", 2: "Parent and child business units", 3: "Organization", 4: "Record filter" };
+          var namedDepths = { Basic: "User", Local: "Business unit", Deep: "Parent and child business units", Global: "Organization", RecordFilter: "Record filter" };
+          var label = depthNames[depth] || namedDepths[depth] || ("Unknown (" + depth + ")");
+          if (privilege.RecordFilterUniqueName) label += ": " + privilege.RecordFilterUniqueName;
+          tables[match.table].access[match.type] = label;
+        });
+      });
+      Object.keys(tables).forEach(function (table) { rows.push(tables[table]); });
+    });
+    rows.sort(function (a, b) { return a.displayName.localeCompare(b.displayName) || a.role.localeCompare(b.role) || a.source.localeCompare(b.source); });
+    window.postMessage({ type: "GIVE_ME_TABLE_ACCESS", data: { user: selected.label, roles: roles.length, orgId: orgId, rows: rows } }, "*");
+  } catch (error) {
+    await paModal.alert("Could not load table access: " + (error.message || String(error)));
+  }
+}
+
 async function getTeamSecurityRoles(userId) {
   var originalFetchXML = `<fetch>
                             <entity name="role">
@@ -3981,6 +4113,7 @@ if (!window.__paDataverseListenerAdded) {
       SHOW_DIRTY_FIELDS: showDirtyFields,
       SHOW_OPTIONS: getOptions,
       LIST_SECURITY_ROLES: listSecurityRoles,
+      USER_TABLE_ACCESS: showUserTableAccess,
       QUICK_FIELD_UPDATE: updateField,
       TOUCH_FIELD: touchField,
       EXECUTE_FETCH_XML: retrieveRecords,

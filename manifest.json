@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "2.0.0.38",
+  "version": "2.0.0.39",
   "name": "Power Apps Shortcuts",
   "icons": {
     "16": "img/icon.png",
@@ -51,6 +51,9 @@
     },
     "list_securityroles": {
       "description": "List security roles"
+    },
+    "user_table_access": {
+      "description": "Show table access by user and security role"
     },
     "quick_field_update": {
       "description": "Quick field update"
@@ -143,6 +146,7 @@
       "resources": [
         "tabs/options/options.html",
         "tabs/security/security.html",
+        "tabs/tableAccess/tableAccess.html",
         "tabs/fetch/fetch.html",
         "tabs/fields/fields.html",
         "tabs/dependencies/dependency.html",
