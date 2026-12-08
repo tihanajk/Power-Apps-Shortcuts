@@ -394,6 +394,7 @@ const CHANGELOG = [
     version: "2.0.0.39",
     notes: [
       "🔐 Inspect table privileges for a user, broken down by direct and team security roles.",
+      "🔌 List plugin steps across all assemblies, service endpoints and webhooks.",
     ],
   },
   {

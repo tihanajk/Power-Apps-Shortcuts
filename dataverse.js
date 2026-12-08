@@ -2184,8 +2184,8 @@ async function addWebresourceToSolution() {
 async function listPlugins() {
   var assemblies = [];
   try {
-    var assemblyResult = await Xrm.WebApi.retrieveMultipleRecords("pluginassembly", "?$select=name,ismanaged&$orderby=name asc");
-    assemblyResult.entities.forEach((a) => {
+    var assemblyResult = await getPluginPages("pluginassembly", "?$select=name,ismanaged&$orderby=name asc");
+    assemblyResult.forEach((a) => {
       if (a.name) assemblies.push({ name: a.name, managed: a.ismanaged });
     });
   } catch (e) {
@@ -2195,12 +2195,13 @@ async function listPlugins() {
 
   var serviceEndpoints = [];
   var webhooks = [];
+  var endpointLoadError = null;
   try {
-    var seResult = await Xrm.WebApi.retrieveMultipleRecords(
+    var seResult = await getPluginPages(
       "serviceendpoint",
       "?$select=serviceendpointid,name,url,contract,messageformat,ismanaged&$orderby=name asc",
     );
-    seResult.entities.forEach((e) => {
+    seResult.forEach((e) => {
       var endpoint = {
         id: e.serviceendpointid,
         name: e.name,
@@ -2214,11 +2215,11 @@ async function listPlugins() {
       else serviceEndpoints.push(endpoint);
     });
   } catch (e) {
-    // Service endpoints are optional; ignore load failures so plugins still work.
+    endpointLoadError = e;
   }
 
   if (assemblies.length == 0 && serviceEndpoints.length == 0 && webhooks.length == 0) {
-    paModal.alert("No plugin assemblies, service endpoints or webhooks found");
+    paModal.alert(endpointLoadError ? "Error loading service endpoints: " + endpointLoadError.message : "No plugin assemblies, service endpoints or webhooks found");
     return;
   }
 
@@ -2231,6 +2232,13 @@ async function listPlugins() {
   var options = assemblyOptions.concat(webhookOption, endpointOptions);
 
   var res = await paModal.form("List plugins", [
+    {
+      name: "listAll",
+      label: "List all assemblies, service endpoints and webhooks",
+      type: "checkbox",
+      defaultValue: false,
+      disables: ["assembly"],
+    },
     {
       name: "managedState",
       label: "Managed state",
@@ -2254,23 +2262,37 @@ async function listPlugins() {
   ]);
   if (res == null) return;
 
-  var selected = (res.assembly || "").trim();
+  var selected = res.listAll ? "all-plugins" : (res.assembly || "").trim();
   if (!selected) return;
 
   var plugins = [];
   var selectionName = "";
 
-  if (selected === "webhooks") {
-    selectionName = "Webhooks";
-    plugins = await listWebhookSteps(webhooks);
-  } else if (selected.indexOf("se:") === 0) {
-    var endpoint = serviceEndpoints.find((e) => e.id === selected.substring(3));
-    if (!endpoint) return;
-    selectionName = endpoint.name;
-    plugins = await listServiceEndpointSteps(endpoint);
-  } else {
-    selectionName = selected.indexOf("asm:") === 0 ? selected.substring(4) : selected;
-    plugins = await listAssemblyPlugins(selectionName);
+  try {
+    if (selected === "all-plugins") {
+      if (endpointLoadError) throw new Error("Could not load service endpoints: " + endpointLoadError.message);
+      var managedState = res.managedState || "";
+      var matchesState = (item) => !managedState || groupOf(item.managed) === managedState;
+      selectionName = "All plugin steps" + (managedState ? " (" + managedState + ")" : "");
+      if (assemblies.some(matchesState)) plugins = await listAssemblyPlugins(null, managedState);
+      for (var item of serviceEndpoints.concat(webhooks).filter(matchesState)) {
+        plugins.push(...await listServiceEndpointSteps(item));
+      }
+    } else if (selected === "webhooks") {
+      selectionName = "Webhooks";
+      plugins = await listWebhookSteps(webhooks);
+    } else if (selected.indexOf("se:") === 0) {
+      var endpoint = serviceEndpoints.find((e) => e.id === selected.substring(3));
+      if (!endpoint) throw new Error("The selected service endpoint could not be found.");
+      selectionName = endpoint.name;
+      plugins = await listServiceEndpointSteps(endpoint);
+    } else {
+      selectionName = selected.indexOf("asm:") === 0 ? selected.substring(4) : selected;
+      plugins = await listAssemblyPlugins(selectionName);
+    }
+  } catch (e) {
+    await paModal.alert("Error loading plugin steps: " + (e.message || String(e)));
+    return;
   }
 
   window.postMessage(
@@ -2285,16 +2307,59 @@ async function listPlugins() {
   );
 }
 
-async function listAssemblyPlugins(assemblyName) {
-  if (!assemblyName) return [];
+async function getPluginPages(entity, query) {
+  var records = [];
+  var xml = null;
+  var pageNumber = 1;
+  var seenLinks = new Set();
+  if (query.indexOf("?fetchXml=") === 0) {
+    xml = new DOMParser().parseFromString(decodeURIComponent(query.substring(10)), "text/xml");
+    if (xml.querySelector("parsererror") || xml.documentElement.nodeName !== "fetch") throw new Error("Invalid plugin FetchXML.");
+    xml.documentElement.setAttribute("count", "5000");
+    xml.documentElement.setAttribute("page", String(pageNumber));
+    query = "?fetchXml=" + encodeURIComponent(new XMLSerializer().serializeToString(xml));
+  }
+  while (query) {
+    if (seenLinks.has(query)) throw new Error("Plugin paging returned the same page twice.");
+    seenLinks.add(query);
+    var result = await Xrm.WebApi.retrieveMultipleRecords(entity, query);
+    records.push(...result.entities);
+    if (result.nextLink) {
+      var queryIndex = result.nextLink.indexOf("?");
+      if (queryIndex < 0) throw new Error("Invalid plugin paging link.");
+      query = result.nextLink.substring(queryIndex);
+    } else if (xml && result.fetchXmlPagingCookie) {
+      var cookieXml = new DOMParser().parseFromString(result.fetchXmlPagingCookie, "text/xml");
+      if (cookieXml.querySelector("parsererror")) throw new Error("Invalid plugin paging cookie.");
+      var cookie = cookieXml.documentElement.getAttribute("pagingcookie");
+      if (cookie) cookie = decodeURIComponent(decodeURIComponent(cookie));
+      else cookie = result.fetchXmlPagingCookie;
+      xml.documentElement.setAttribute("paging-cookie", cookie);
+      xml.documentElement.setAttribute("page", String(++pageNumber));
+      query = "?fetchXml=" + encodeURIComponent(new XMLSerializer().serializeToString(xml));
+    } else if (xml && result.entities.length === 5000) {
+      if (pageNumber >= 10) throw new Error("Plugin results exceed the 50,000-record simple paging limit.");
+      xml.documentElement.setAttribute("page", String(++pageNumber));
+      query = "?fetchXml=" + encodeURIComponent(new XMLSerializer().serializeToString(xml));
+    } else {
+      query = "";
+    }
+  }
+  return records;
+}
+
+async function listAssemblyPlugins(assemblyName, managedState) {
+  if (!assemblyName && managedState == null) return [];
+
+  var assemblyFilter = assemblyName
+    ? `<filter><condition attribute='name' operator='eq' value='${assemblyName.replace(/&/g, "&amp;").replace(/'/g, "&apos;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}' /></filter>`
+    : managedState ? `<filter><condition attribute='ismanaged' operator='eq' value='${managedState === "managed" ? "1" : "0"}' /></filter>` : "";
 
   var originalFetchXML = `<fetch>
   <entity name='plugintype'>
     <attribute name='name' />
     <link-entity name='pluginassembly' from='pluginassemblyid' to='pluginassemblyid'>
-      <filter>
-        <condition attribute='name' operator='eq' value='${assemblyName}' />
-      </filter>
+      ${assemblyFilter}
     </link-entity>
     <link-entity name='sdkmessageprocessingstep' from='plugintypeid' to='plugintypeid' link-type='outer' alias='s'>
       <attribute name='name' />
@@ -2316,11 +2381,11 @@ async function listAssemblyPlugins(assemblyName) {
 </fetch>`;
   var escapedFetchXML = encodeURIComponent(originalFetchXML);
 
-  var result = await Xrm.WebApi.retrieveMultipleRecords("plugintype", "?fetchXml=" + escapedFetchXML);
+  var result = await getPluginPages("plugintype", "?fetchXml=" + escapedFetchXML);
 
   var plugins = [];
 
-  result.entities.forEach((p) => {
+  result.forEach((p) => {
     var obj = plugins.find((o) => o.id == p.plugintypeid);
     if (obj) {
       var steps = obj?.steps;
@@ -2390,10 +2455,10 @@ async function listServiceEndpointSteps(endpoint) {
   </entity>
 </fetch>`;
 
-  var result = await Xrm.WebApi.retrieveMultipleRecords("sdkmessageprocessingstep", "?fetchXml=" + encodeURIComponent(fetchXML));
+  var result = await getPluginPages("sdkmessageprocessingstep", "?fetchXml=" + encodeURIComponent(fetchXML));
 
   var steps = [];
-  result.entities.forEach((p) => {
+  result.forEach((p) => {
     var id = p["sdkmessageprocessingstepid"];
     if (steps.find((s) => s.id == id)) return;
 
