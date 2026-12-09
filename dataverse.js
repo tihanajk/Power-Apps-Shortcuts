@@ -1430,7 +1430,19 @@ async function touchField() {
 }
 
 async function retrieveRecords() {
-  var fetchXml = await paModal.prompt("Enter fetchXml", '<fetch>\n  <entity name="account">\n    <attribute name="name" />\n  </entity>\n</fetch>', {
+  var exampleFetchXml =
+    '<fetch top="50">\n' +
+    '  <entity name="account">\n' +
+    '    <attribute name="name" />\n' +
+    '    <attribute name="accountnumber" />\n' +
+    '    <attribute name="telephone1" />\n' +
+    '    <attribute name="primarycontactid" />\n' +
+    '    <attribute name="statecode" />\n' +
+    '    <attribute name="createdon" />\n' +
+    '    <order attribute="name" descending="false" />\n' +
+    "  </entity>\n" +
+    "</fetch>";
+  var fetchXml = await paModal.prompt("Enter fetchXml", exampleFetchXml, {
     multiline: true,
     rows: 14,
     formatXml: true,

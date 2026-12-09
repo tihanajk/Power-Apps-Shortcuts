@@ -155,3 +155,74 @@ thead th {
 #header {
   margin-bottom: 0px;
 }
+
+/* ---------- Sortable / resizable headers ---------- */
+#main thead th[data-sort] {
+  cursor: pointer;
+  user-select: none;
+}
+
+#main thead th[data-sort]:hover {
+  background: var(--color-primary-hover, var(--color-primary));
+}
+
+.sort-arrow {
+  font-size: 0.7em;
+  opacity: 0.9;
+}
+
+#main .col-resizer {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+#main .col-resizer:hover,
+#main .col-resizer.resizing {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Narrow, right-aligned row-number column. */
+.idx-col {
+  width: 44px;
+  text-align: right;
+  color: var(--color-muted);
+}
+
+/* ---------- Cell content ---------- */
+tbody td .muted,
+.muted {
+  color: #cbd5e1;
+}
+
+.lookup-link {
+  color: var(--color-primary-hover, var(--color-primary));
+  text-decoration: none;
+}
+
+.lookup-link:hover {
+  text-decoration: underline;
+}
+
+/* Two-line cell: formatted/display value on top, stored/raw value beneath. */
+.cell-display {
+  display: block;
+}
+
+.cell-raw {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color: var(--color-muted);
+  word-break: break-all;
+}
+
+.empty {
+  padding: 24px 4px;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
