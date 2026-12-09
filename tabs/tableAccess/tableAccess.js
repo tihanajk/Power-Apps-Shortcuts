@@ -94,8 +94,10 @@ function renderTableAccess() {
     var combined = {};
     tableAccessColumns.forEach(function (column) {
       var scopes = new Set();
-      tableAccessRows.forEach(function (row) {
-        if (row.table === table && row.access[column]) scopes.add(row.access[column]);
+      // Aggregate over the currently visible (filtered) rows so the summary
+      // matches the role rows shown beneath it, not the full unfiltered set.
+      visibleRows.forEach(function (row) {
+        if (row.access[column]) scopes.add(row.access[column]);
       });
       combined[column] = highestTableAccessScopes(scopes);
     });

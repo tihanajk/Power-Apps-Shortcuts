@@ -102,7 +102,7 @@ function getDependencies() {
       var fieldName = response.fieldName;
 
       if (fieldName) {
-        document.getElementById("field-name").innerHTML = fieldName;
+        document.getElementById("field-name").textContent = fieldName;
         searchKeyword = fieldName;
       }
 

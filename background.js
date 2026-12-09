@@ -1,12 +1,13 @@
-chrome.action.onClicked.addListener((tab) => {
-  // Send a message to the active tab
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    var activeTab = tabs[0];
-    chrome.tabs.sendMessage(activeTab.id, {
-      message: "triggerGM",
-    });
+// A default_popup is configured in the manifest, so chrome.action.onClicked never
+// fires; the god-mode shortcut is handled via chrome.commands instead.
+
+// Broadcasts a runtime message to any open view page, swallowing the
+// "Receiving end does not exist" rejection raised when no view is listening.
+function broadcast(message) {
+  chrome.runtime.sendMessage(message, function () {
+    void chrome.runtime.lastError;
   });
-});
+}
 
 var optionsetsData = [];
 var optionsEntityName = "";
@@ -147,7 +148,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       fetchPaged = request.paged === true;
       if (request.fetchXml) fetchXmlQuery = request.fetchXml;
       if (request.entitySetName) fetchEntitySetName = request.entitySetName;
-      chrome.runtime.sendMessage({
+      broadcast({
         action: "FETCH_READY",
         data: {
           result: fetchData,
@@ -171,13 +172,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     });
   } else if (request.action === "REQUEST_FETCH_PAGE") {
     // Ask the source Dataverse tab to retrieve the requested page on demand.
-    if (fetchSourceTabId != null) {
-      chrome.tabs.sendMessage(fetchSourceTabId, {
-        message: "fetchPage",
-        fetchXml: fetchXmlQuery,
-        entitySetName: fetchEntitySetName,
-        page: request.page,
-      });
+    // Fall back to the sender tab (modal mode runs the view inside the Dataverse
+    // tab) when the stored id was lost to a service-worker restart.
+    var fetchPageTabId = fetchSourceTabId || sender.tab?.id;
+    if (fetchPageTabId != null) {
+      fetchSourceTabId = fetchPageTabId;
+      chrome.tabs.sendMessage(
+        fetchPageTabId,
+        {
+          message: "fetchPage",
+          fetchXml: fetchXmlQuery,
+          entitySetName: fetchEntitySetName,
+          page: request.page,
+        },
+        function () {
+          void chrome.runtime.lastError;
+        },
+      );
     }
   } else if (request.action === "fetchPageReady") {
     if (!request.error) {
@@ -185,7 +196,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       fetchPage = request.page;
       fetchHasMore = request.hasMore === true;
     }
-    chrome.runtime.sendMessage({
+    broadcast({
       action: "FETCH_PAGE_READY",
       data: { result: request.result, page: request.page, hasMore: request.hasMore, error: request.error },
     });
@@ -236,8 +247,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   } else if (request.action === "GET_PLUGINS") {
     sendResponse({ plugins: plugins, assemblyName: assemblyName });
   } else if (request.action === "TOGGLE_PLUGIN_STEP") {
-    var toggleTabId = pluginSourceTabId;
+    var toggleTabId = pluginSourceTabId || sender.tab?.id;
     if (toggleTabId != null) {
+      pluginSourceTabId = toggleTabId;
       var callbackId = Date.now() + "_" + Math.random();
       pluginStepToggleCallbacks[callbackId] = sendResponse;
       chrome.tabs.sendMessage(
@@ -324,11 +336,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
   } else if (request.action === "refreshedEnvironmentVariables") {
     variablesData = request.data;
-    chrome.runtime.sendMessage({ action: "ENV_VAR_REFRESHED", data: request.data });
+    broadcast({ action: "ENV_VAR_REFRESHED", data: request.data });
   } else if (request.action === "envVarSaved") {
-    chrome.runtime.sendMessage({ action: "ENV_VAR_SAVED" });
+    broadcast({ action: "ENV_VAR_SAVED" });
   } else if (request.action === "envVarSaveError") {
-    chrome.runtime.sendMessage({ action: "ENV_VAR_SAVE_ERROR", error: request.error });
+    broadcast({ action: "ENV_VAR_SAVE_ERROR", error: request.error });
   } else if (request.action == "showFormLayout") {
     formLayoutData = request.data;
     openView("tabs/formLayout/formLayout.html");
@@ -340,21 +352,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.data && request.data.loading) {
       openView("tabs/ribbon/ribbon.html");
     } else {
-      chrome.runtime.sendMessage({ action: "RIBBON_READY", data: request.data });
+      broadcast({ action: "RIBBON_READY", data: request.data });
     }
   } else if (request.action == "GET_RIBBON") {
     sendResponse({ data: ribbonData });
   } else if (request.action === "REQUEST_WR_CONTENT") {
-    var wrTabId = ribbonSourceTabId || eventSourceTabId;
+    var wrTabId = ribbonSourceTabId || eventSourceTabId || sender.tab?.id;
     if (wrTabId) {
-      chrome.tabs.sendMessage(wrTabId, {
-        message: "fetchWrContent",
-        name: request.name,
-        requestId: request.requestId,
-      });
+      chrome.tabs.sendMessage(
+        wrTabId,
+        {
+          message: "fetchWrContent",
+          name: request.name,
+          requestId: request.requestId,
+        },
+        function () {
+          void chrome.runtime.lastError;
+        },
+      );
     }
   } else if (request.action === "wrContentReady") {
-    chrome.runtime.sendMessage({
+    broadcast({
       action: "WR_CONTENT_READY",
       name: request.name,
       content: request.content,
@@ -379,20 +397,28 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         traceLogData.logs = (traceLogData.logs || []).concat(traceData.logs || []);
         traceLogData.nextLink = traceData.nextLink;
       }
-      chrome.runtime.sendMessage({ action: "TRACE_LOGS_PAGE", data: traceData });
+      broadcast({ action: "TRACE_LOGS_PAGE", data: traceData });
     } else {
       traceLogData = traceData;
       traceLogSourceTabId = sender.tab?.id ?? traceLogSourceTabId;
       if (traceData.loading) openView("tabs/traceLogs/traceLogs.html");
-      else chrome.runtime.sendMessage({ action: "TRACE_LOGS_READY", data: traceData });
+      else broadcast({ action: "TRACE_LOGS_READY", data: traceData });
     }
   } else if (request.action == "TRACE_LOGS_NEXT") {
-    if (traceLogSourceTabId != null) {
-      chrome.tabs.sendMessage(traceLogSourceTabId, { message: "traceLogsNext", nextLink: request.nextLink });
+    var traceNextTabId = traceLogSourceTabId || sender.tab?.id;
+    if (traceNextTabId != null) {
+      traceLogSourceTabId = traceNextTabId;
+      chrome.tabs.sendMessage(traceNextTabId, { message: "traceLogsNext", nextLink: request.nextLink }, function () {
+        void chrome.runtime.lastError;
+      });
     }
   } else if (request.action == "TRACE_LOGS_RELOAD") {
-    if (traceLogSourceTabId != null) {
-      chrome.tabs.sendMessage(traceLogSourceTabId, { message: "traceLogsReload", filters: request.filters });
+    var traceReloadTabId = traceLogSourceTabId || sender.tab?.id;
+    if (traceReloadTabId != null) {
+      traceLogSourceTabId = traceReloadTabId;
+      chrome.tabs.sendMessage(traceReloadTabId, { message: "traceLogsReload", filters: request.filters }, function () {
+        void chrome.runtime.lastError;
+      });
     }
   } else if (request.action == "GET_TRACE_LOGS") {
     sendResponse({ data: traceLogData });
@@ -402,6 +428,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // Fetches a URL from the background worker so it can use host permissions and the
 // user's org cookies (content-script fetches are blocked by the page's CORS).
 chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
+  // Only honour requests from this extension's own scripts (defensive: these
+  // handlers issue cookied fetch/PATCH to an arbitrary URL on the caller's behalf).
+  if (sender.id !== chrome.runtime.id) return;
   if (request.action === "makerFetchJson") {
     fetch(request.url, { credentials: "include", headers: { Accept: "application/json" } })
       .then(async function (r) {
@@ -572,9 +601,12 @@ function recordRecentCommand(command) {
 
 function sendMessageToTab(mess) {
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    var activeTab = tabs[0];
-    chrome.tabs.sendMessage(activeTab.id, {
-      message: mess,
+    var activeTab = tabs && tabs[0];
+    if (!activeTab || activeTab.id == null) return;
+    // Swallow "Receiving end does not exist" when the active tab has no content
+    // script (e.g. the shortcut was pressed on a non-Dataverse page).
+    chrome.tabs.sendMessage(activeTab.id, { message: mess }, function () {
+      void chrome.runtime.lastError;
     });
   });
 }

@@ -164,10 +164,10 @@ function makeMiniTable(handlers) {
                 .map(
                   (v) =>
                     `<tr>
-                      <td>${v?.libraryName ?? ""}</td>
-                      <td>${v?.functionName ?? ""}</td>
+                      <td>${escapeHtml(v?.libraryName ?? "")}</td>
+                      <td>${escapeHtml(v?.functionName ?? "")}</td>
                       <td><span class="ev-pill ${v?.enabled ? "on" : "off"}">${v?.enabled ? "Enabled" : "Disabled"}</span></td>
-                      <td>${v?.parameters || "-"}</td>
+                      <td>${v?.parameters ? escapeHtml(v.parameters) : "-"}</td>
                   </tr>`,
                 )
                 .join("")}

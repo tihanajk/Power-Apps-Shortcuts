@@ -139,9 +139,15 @@ function getPlugins() {
       action: "GET_PLUGINS",
     },
     function (response) {
-      var assemblyName = response.assemblyName;
+      if (chrome.runtime.lastError || !response) {
+        document.getElementById("assembly-name").textContent = "";
+        plugins = [];
+        renderPlugins(plugins);
+        initialize();
+        return;
+      }
 
-      document.getElementById("assembly-name").innerHTML = assemblyName;
+      document.getElementById("assembly-name").textContent = response.assemblyName || "";
 
       plugins = (response?.plugins || []).sort((a, b) => (a?.name || "").localeCompare(b?.name || ""));
 
@@ -156,10 +162,10 @@ function filterResults() {
   var searchFilter = search.value.toLowerCase();
 
   var filtered = plugins.map((p) => {
-    var pluginMatch = p.name.toLowerCase().includes(searchFilter);
+    var pluginMatch = (p.name || "").toLowerCase().includes(searchFilter);
     if (pluginMatch) return p;
 
-    var stepsMatch = p.steps.filter(
+    var stepsMatch = (p.steps || []).filter(
       (s) => (s?.name && s.name.toLowerCase().includes(searchFilter)) || (s?.filter && s.filter.toLowerCase().includes(searchFilter)),
     );
 

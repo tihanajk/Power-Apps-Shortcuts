@@ -7,6 +7,21 @@ var state = {
   navigating: false,
 };
 
+function escapeHtml(text) {
+  return String(text == null ? "" : text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function escapeAttr(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 document.addEventListener("DOMContentLoaded", function () {
   getFetchResults();
 
@@ -191,7 +206,7 @@ function renderResults(fetchData, entityName, url) {
       <table id="main">                        
           <thead>
             <tr>
-            ${columns.map((c) => `<th>${c}</th>`).join("")}
+            ${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}
             </tr>
           </thead>
           <tbody>
@@ -199,8 +214,8 @@ function renderResults(fetchData, entityName, url) {
             .map((r) => {
               var recordId = getRecordId(r);
               var recordUrl = url && recordId ? `${url}/main.aspx?pagetype=entityrecord&etn=${entityName}&id=${recordId}` : "";
-              return `<tr id="main-row"${recordUrl ? ` class="clickable" data-url="${recordUrl}"` : ""}>${columns
-                .map((c) => (c == "_" ? `<td>${fetchData.entities.indexOf(r) + 1}</td>` : `<td>${r[c]}</td>`))
+              return `<tr id="main-row"${recordUrl ? ` class="clickable" data-url="${escapeAttr(recordUrl)}"` : ""}>${columns
+                .map((c) => (c == "_" ? `<td>${fetchData.entities.indexOf(r) + 1}</td>` : `<td>${escapeHtml(r[c])}</td>`))
                 .join("")}</tr>`;
             })
             .join("")}

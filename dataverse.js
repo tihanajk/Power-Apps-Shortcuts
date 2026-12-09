@@ -3,6 +3,16 @@ function getOrgBaseUrl() {
   return location.href.split("/main")[0].replace(/\.mcas\.ms(?=[:/]|$)/i, "");
 }
 
+// Escapes a value for safe interpolation into a FetchXML attribute (single- or double-quoted).
+function escapeFetchXmlValue(value) {
+  return String(value == null ? "" : value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 function god() {
   if (typeof Xrm !== "undefined" && Xrm.Page) {
     const selectedTab = Xrm.Page.ui.tabs.get((x) => x.getDisplayState() === "expanded")[0];
@@ -25,7 +35,7 @@ function god() {
       t.sections.forEach((s) => s.setVisible(true));
     });
 
-    if (selectedTab.setFocus) {
+    if (selectedTab && selectedTab.setFocus) {
       selectedTab.setDisplayState("expanded");
       selectedTab.setFocus();
     }
@@ -933,7 +943,7 @@ async function listSecurityRoles() {
   var allTeams = [];
   try {
     var uRes = await fetch(
-      `${url}/api/data/v9.0/systemusers?$select=systemuserid,fullname,domainname&$filter=fullname ne 'INTEGRATION' and domainname ne 'crmoln2@microsoft.com' and domainname ne 'crmoln2@microsoft.com' and fullname ne 'SYSTEM' and applicationid eq null and issyncwithdirectory eq true&$orderby=fullname asc`,
+      `${url}/api/data/v9.0/systemusers?$select=systemuserid,fullname,domainname&$filter=fullname ne 'INTEGRATION' and domainname ne 'crmoln2@microsoft.com' and fullname ne 'SYSTEM' and applicationid eq null and issyncwithdirectory eq true&$orderby=fullname asc`,
     );
     var uJson = await uRes.json();
     uJson.value.forEach((u) => {
@@ -1035,8 +1045,10 @@ async function listSecurityRoles() {
     var resp = await result.json();
 
     if (resp.error) {
-      paModal.alert("Error: " + resp.error.message);
-      return;
+      // Skip this user rather than aborting the whole run (which would leave
+      // the view with a partial list when enumerating all users & teams).
+      console.warn("Could not load roles for user " + userName, resp.error.message);
+      continue;
     }
 
     var values = resp.value;
@@ -1520,9 +1532,36 @@ async function getEntitySetName(clientUrl, entityName) {
   return (await defRes.json()).EntitySetName;
 }
 
+// Paging state for the on-demand results viewer. Reliable FetchXML paging past
+// the first 5000 rows requires feeding each response's paging cookie into the
+// next request; pure page-number paging can skip or duplicate rows at the page
+// boundary. This content script stays loaded while the viewer navigates, so the
+// last page + cookie can be cached here (contained to this file).
+var fetchViewerPaging = { fetchXml: null, page: 0, cookie: null };
+
 // Retrieves one page (5000 rows) and reports whether more pages remain.
 async function fetchFetchXmlPage(clientUrl, entitySetName, fetchXml, page) {
-  var pagedXml = applyFetchPaging(fetchXml, page);
+  var cookie = null;
+  if (fetchViewerPaging.fetchXml === fetchXml && page === fetchViewerPaging.page + 1) {
+    // Sequential forward navigation: reuse the previous page's cookie.
+    cookie = fetchViewerPaging.cookie;
+  } else if (page > 1) {
+    // Jump (or a new query): replay pages 1..page-1 to rebuild the cookie.
+    for (var p = 1; p < page; p++) {
+      var prev = await requestFetchXmlPage(clientUrl, entitySetName, fetchXml, p, cookie);
+      cookie = prev.cookie;
+      if (!prev.hasMore) break;
+    }
+  }
+
+  var pageResult = await requestFetchXmlPage(clientUrl, entitySetName, fetchXml, page, cookie);
+  fetchViewerPaging = { fetchXml: fetchXml, page: page, cookie: pageResult.cookie };
+  return { entities: pageResult.entities, hasMore: pageResult.hasMore };
+}
+
+// Low-level single-page request that also returns the paging cookie for the next page.
+async function requestFetchXmlPage(clientUrl, entitySetName, fetchXml, page, cookie) {
+  var pagedXml = applyFetchPaging(fetchXml, page, cookie);
   var res = await fetch(clientUrl + `/api/data/v9.2/${entitySetName}?fetchXml=` + encodeURIComponent(pagedXml), {
     method: "GET",
     headers: header,
@@ -1530,11 +1569,28 @@ async function fetchFetchXmlPage(clientUrl, entitySetName, fetchXml, page) {
   if (!res.ok) throw new Error("HTTP " + res.status + " while retrieving records");
 
   var json = await res.json();
-  return { entities: json.value || [], hasMore: json["@Microsoft.Dynamics.CRM.morerecords"] === true };
+  return {
+    entities: json.value || [],
+    hasMore: json["@Microsoft.Dynamics.CRM.morerecords"] === true,
+    cookie: extractPagingCookie(json["@Microsoft.Dynamics.CRM.fetchxmlpagingcookie"]),
+  };
 }
 
-// Sets page/count on the fetch root so the next page can be requested.
-function applyFetchPaging(fetchXml, page) {
+// Pulls the usable cookie string out of a @Microsoft.Dynamics.CRM.fetchxmlpagingcookie value.
+function extractPagingCookie(raw) {
+  if (!raw) return null;
+  try {
+    var cookieXml = new DOMParser().parseFromString(raw, "text/xml");
+    if (cookieXml.querySelector("parsererror")) return null;
+    var cookie = cookieXml.documentElement.getAttribute("pagingcookie");
+    return cookie ? decodeURIComponent(decodeURIComponent(cookie)) : raw;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Sets page/count (and the paging cookie, when known) on the fetch root.
+function applyFetchPaging(fetchXml, page, cookie) {
   var doc = new DOMParser().parseFromString(fetchXml, "application/xml");
   if (doc.getElementsByTagName("parsererror").length) throw new Error("Invalid fetchXml");
 
@@ -1543,11 +1599,43 @@ function applyFetchPaging(fetchXml, page) {
   fetchEl.removeAttribute("top");
   fetchEl.setAttribute("page", String(page));
   fetchEl.setAttribute("count", "5000");
+  if (cookie) fetchEl.setAttribute("paging-cookie", cookie);
+  else fetchEl.removeAttribute("paging-cookie");
 
   return new XMLSerializer().serializeToString(doc);
 }
 
 async function getAllFields() {
+  try {
+    await getAllFieldsImpl();
+  } catch (e) {
+    console.warn("Could not load all fields", e);
+    // Post an empty (but valid) payload so the view clears its loading state instead of hanging.
+    var entityName = "";
+    var entityId = "";
+    try {
+      entityName = Xrm.Page.data.entity.getEntityName();
+      entityId = Xrm.Page.data.entity.getId().slice(1, -1);
+    } catch (_) {}
+    window.postMessage(
+      {
+        type: "GIVE_ME_ALL_FIELDS",
+        result: {},
+        fields: [],
+        entityName: entityName,
+        recordId: entityId,
+        primaryName: "",
+        url: (typeof Xrm !== "undefined" && Xrm.Page && Xrm.Page.context.getClientUrl()) || "",
+        entityMetadataId: null,
+        solutionId: null,
+        error: String((e && e.message) || e),
+      },
+      "*",
+    );
+  }
+}
+
+async function getAllFieldsImpl() {
   var entityName = Xrm.Page.data.entity.getEntityName();
   var entityId = Xrm.Page.data.entity.getId().slice(1, -1);
   var primaryName = typeof Xrm.Page.data.entity.getPrimaryAttributeValue === "function" ? Xrm.Page.data.entity.getPrimaryAttributeValue() : "";
@@ -1612,7 +1700,7 @@ async function getAllFields() {
   );
   var altKeyResp = await altKeyMetadata.json();
 
-  var altKeys = altKeyResp.Keys.map((k) => k.KeyAttributes).flat();
+  var altKeys = (altKeyResp.Keys || []).map((k) => k.KeyAttributes).flat();
 
   Object.entries(result).forEach(([key, value]) => {
     var onForm = Xrm.Page.getAttribute(key) != null;
@@ -1793,6 +1881,9 @@ async function listFlowDependencies() {
   var term = selection.value;
   if (selectedTypes.length === 0 || term == null || term === "") return;
 
+  // XML-escaped form of the search term for safe interpolation into FetchXML.
+  var termXml = escapeFetchXmlValue(term);
+
   var wantsPlugins = selectedTypes.includes(-1);
   var wantsEnvVars = selectedTypes.includes(-2);
   var wantsWebResources = selectedTypes.includes(-3);
@@ -1851,10 +1942,10 @@ async function listFlowDependencies() {
           .join("")}
       </condition>
       <filter type="or">
-       <condition attribute="clientdata" operator="like" value="%${term}%" />
-        <condition attribute='triggeronupdateattributelist' operator='like' value='%${term}%' />
-        <condition attribute='xaml' operator='like' value='%Attribute=&quot;${term}&quot;%' />
-        <condition attribute='xaml' operator='like' value='%${term}%' /> // in case of custom workflows
+       <condition attribute="clientdata" operator="like" value="%${termXml}%" />
+        <condition attribute='triggeronupdateattributelist' operator='like' value='%${termXml}%' />
+        <condition attribute='xaml' operator='like' value='%Attribute=&quot;${termXml}&quot;%' />
+        <condition attribute='xaml' operator='like' value='%${termXml}%' /> // in case of custom workflows
       </filter>
     </filter>
     <order attribute="name"/>
@@ -1948,11 +2039,11 @@ async function listFlowDependencies() {
     <filter type='or'>
       <link-entity name='sdkmessageprocessingstepimage' from='sdkmessageprocessingstepid' to='sdkmessageprocessingstepid' link-type='any' alias='i'>
         <filter>
-          <condition attribute='attributes' operator='like' value='%${term}%' />
+          <condition attribute='attributes' operator='like' value='%${termXml}%' />
         </filter>
       </link-entity>
       <filter>
-        <condition attribute='filteringattributes' operator='like' value='%${term}%' />
+        <condition attribute='filteringattributes' operator='like' value='%${termXml}%' />
       </filter>
     </filter>
  </entity>
@@ -2002,10 +2093,10 @@ async function listFlowDependencies() {
       <attribute name='value' />
     </link-entity>
     <filter type='or'>
-      <condition attribute='schemaname' operator='like' value='%${term}%' />
-      <condition attribute='displayname' operator='like' value='%${term}%' />
-      <condition attribute='defaultvalue' operator='like' value='%${term}%' />
-      <condition entityname='ev' attribute='value' operator='like' value='%${term}%' />
+      <condition attribute='schemaname' operator='like' value='%${termXml}%' />
+      <condition attribute='displayname' operator='like' value='%${termXml}%' />
+      <condition attribute='defaultvalue' operator='like' value='%${termXml}%' />
+      <condition entityname='ev' attribute='value' operator='like' value='%${termXml}%' />
     </filter>
 <order attribute='schemaname' />
   </entity>
@@ -2352,7 +2443,7 @@ async function listAssemblyPlugins(assemblyName, managedState) {
   if (!assemblyName && managedState == null) return [];
 
   var assemblyFilter = assemblyName
-    ? `<filter><condition attribute='name' operator='eq' value='${assemblyName.replace(/&/g, "&amp;").replace(/'/g, "&apos;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}' /></filter>`
+    ? `<filter><condition attribute='name' operator='eq' value='${escapeFetchXmlValue(assemblyName)}' /></filter>`
     : managedState ? `<filter><condition attribute='ismanaged' operator='eq' value='${managedState === "managed" ? "1" : "0"}' /></filter>` : "";
 
   var originalFetchXML = `<fetch>
@@ -2705,8 +2796,9 @@ async function createEnvironmentVariable(data) {
       });
     }
 
+    // ENV_VAR_SAVED is handled by the global message listener, which refreshes
+    // the list (same path as updateEnvironmentVariable); no direct call needed.
     window.postMessage({ type: "ENV_VAR_SAVED" }, "*");
-    await listEnvironmentVariables({ refresh: true });
   } catch (e) {
     window.postMessage({ type: "ENV_VAR_SAVE_ERROR", error: e.message }, "*");
   }
@@ -3061,73 +3153,89 @@ async function listAuditHistory() {
     "*",
   );
 
-  for (var i = 0; i < result.value.length; i++) {
-    var entity = result.value[i];
-    var auditId = entity["auditid"];
-    var operationValue = entity["operation"];
-    var operation = entity["operation@OData.Community.Display.V1.FormattedValue"] || entity["operation"];
-    var event = entity["action@OData.Community.Display.V1.FormattedValue"] || entity["action"];
+  // Audit detail is one Web API call per audit row; fetching them strictly
+  // serially makes a heavily-audited record take minutes. Fetch in small
+  // concurrent batches instead, preserving order and the progressive updates.
+  var AUDIT_DETAIL_CONCURRENCY = 5;
 
-    var detailResult;
+  async function fetchAuditDetail(auditId) {
     try {
-      detailResult = await fetch(url + `/api/data/v9.2/audits(${auditId})/Microsoft.Dynamics.CRM.RetrieveAuditDetails()`, {
+      var r = await fetch(url + `/api/data/v9.2/audits(${auditId})/Microsoft.Dynamics.CRM.RetrieveAuditDetails()`, {
         method: "GET",
         headers: header,
       });
-      detailResult = await detailResult.json();
+      return await r.json();
     } catch (e) {
-      continue;
+      return null;
     }
+  }
 
-    var auditDetail = detailResult?.AuditDetail;
-    var oldValues = auditDetail?.OldValue || {};
-    var newValues = auditDetail?.NewValue || {};
+  for (var start = 0; start < result.value.length; start += AUDIT_DETAIL_CONCURRENCY) {
+    var batch = result.value.slice(start, start + AUDIT_DETAIL_CONCURRENCY);
+    var details = await Promise.all(batch.map((e) => fetchAuditDetail(e["auditid"])));
 
-    var allKeys = new Set([...Object.keys(newValues).filter((k) => !k.includes("@")), ...Object.keys(oldValues).filter((k) => !k.includes("@"))]);
+    for (var j = 0; j < batch.length; j++) {
+      var entity = batch[j];
+      var detailResult = details[j];
+      if (!detailResult) continue;
 
-    var changedFields = [];
-    allKeys.forEach(function (key) {
-      var newVal = newValues[key];
-      var oldVal = oldValues[key];
+      var auditId = entity["auditid"];
+      var operationValue = entity["operation"];
+      var operation = entity["operation@OData.Community.Display.V1.FormattedValue"] || entity["operation"];
+      var event = entity["action@OData.Community.Display.V1.FormattedValue"] || entity["action"];
 
-      if (newVal === oldVal) return;
+      var auditDetail = detailResult?.AuditDetail;
+      var oldValues = auditDetail?.OldValue || {};
+      var newValues = auditDetail?.NewValue || {};
 
-      var displayKey = key;
-      if (displayKey.startsWith("_") && displayKey.endsWith("_value")) {
-        displayKey = displayKey.slice(1, -6);
+      var allKeys = new Set([...Object.keys(newValues).filter((k) => !k.includes("@")), ...Object.keys(oldValues).filter((k) => !k.includes("@"))]);
+
+      var changedFields = [];
+      allKeys.forEach(function (key) {
+        var newVal = newValues[key];
+        var oldVal = oldValues[key];
+
+        if (newVal === oldVal) return;
+
+        var displayKey = key;
+        if (displayKey.startsWith("_") && displayKey.endsWith("_value")) {
+          displayKey = displayKey.slice(1, -6);
+        }
+
+        var formattedKey = key + "@OData.Community.Display.V1.FormattedValue";
+        var newFormatted = newValues[formattedKey];
+        var oldFormatted = oldValues[formattedKey];
+
+        changedFields.push({
+          field: displayKey,
+          newValue: formatAuditValue(newVal, newFormatted),
+          oldValue: formatAuditValue(oldVal, oldFormatted),
+        });
+      });
+
+      if (changedFields.length === 0) {
+        changedFields.push({ field: "-", newValue: "-", oldValue: "-" });
       }
 
-      var formattedKey = key + "@OData.Community.Display.V1.FormattedValue";
-      var newFormatted = newValues[formattedKey];
-      var oldFormatted = oldValues[formattedKey];
-
-      changedFields.push({
-        field: displayKey,
-        newValue: formatAuditValue(newVal, newFormatted),
-        oldValue: formatAuditValue(oldVal, oldFormatted),
+      changedFields.forEach(function (cf) {
+        auditRecords.push({
+          auditId: auditId,
+          operation: operation,
+          operationValue: operationValue,
+          event: event,
+          field: cf.field,
+          newValue: cf.newValue,
+          oldValue: cf.oldValue,
+          createdOn: entity["createdon@OData.Community.Display.V1.FormattedValue"] || entity["createdon"],
+          createdOnRaw: entity["createdon"],
+          user: entity["_userid_value@OData.Community.Display.V1.FormattedValue"] || "",
+        });
       });
-    });
-
-    if (changedFields.length === 0) {
-      changedFields.push({ field: "-", newValue: "-", oldValue: "-" });
     }
 
-    changedFields.forEach(function (cf) {
-      auditRecords.push({
-        auditId: auditId,
-        operation: operation,
-        operationValue: operationValue,
-        event: event,
-        field: cf.field,
-        newValue: cf.newValue,
-        oldValue: cf.oldValue,
-        createdOn: entity["createdon@OData.Community.Display.V1.FormattedValue"] || entity["createdon"],
-        createdOnRaw: entity["createdon"],
-        user: entity["_userid_value@OData.Community.Display.V1.FormattedValue"] || "",
-      });
-    });
-
-    // Send progressive update
+    // Send a progressive update after each batch. This always fires (even if
+    // every detail call in the final batch failed), so the view's loading
+    // state is reliably cleared by the `last` flag.
     window.postMessage(
       {
         type: "GIVE_ME_AUDIT_HISTORY",
@@ -3137,7 +3245,7 @@ async function listAuditHistory() {
         primaryName: primaryName,
         url: url,
         first: false,
-        last: i === result.value.length - 1,
+        last: start + AUDIT_DETAIL_CONCURRENCY >= result.value.length,
       },
       "*",
     );

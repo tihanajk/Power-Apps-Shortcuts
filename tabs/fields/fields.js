@@ -80,6 +80,13 @@ function escapeAttr(s) {
   return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+function escapeHtml(text) {
+  return String(text == null ? "" : text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 // Builds the native (classic) calculated/rollup field editor URL; returns null if ids are missing.
 function buildCalcFieldUrl(metadataId, behavior) {
   if (!orgUrl || !metadataId || !entityMetadataId || !solutionId) return null;
@@ -123,7 +130,7 @@ function renderResults(data) {
           ${data
             .map(
               (d) =>
-                `<tr><td><span class="field-name">${d.name}</span>${d.onForm ? ` <span class="field-pill pill-onform" title="On form">🟢 On form</span>` : ""}${
+                `<tr><td><span class="field-name">${escapeHtml(d.name)}</span>${d.onForm ? ` <span class="field-pill pill-onform" title="On form">🟢 On form</span>` : ""}${
                   d.isAltKey ? ` <span class="field-pill pill-key" title="Alternate key">🔑 Key</span>` : ""
                 }${
                   d?.behavior == 1
@@ -139,7 +146,7 @@ function renderResults(data) {
                             d.formula || "",
                           )}" title="Power Fx formula — click to view">🌀 Power Fx</span>`
                         : ""
-                }</td><td>${d.value == null ? "" : d.value}</td></tr>`,
+                }</td><td>${escapeHtml(d.value == null ? "" : d.value)}</td></tr>`,
             )
             .join("")}
         </tbody>

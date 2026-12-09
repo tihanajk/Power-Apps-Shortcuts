@@ -54,6 +54,13 @@ function downloadData() {
   XLSX.writeFile(workbook, `optionsetvalues.xlsx`);
 }
 
+function escapeHtml(text) {
+  return String(text == null ? "" : text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 function renderTable(options) {
   var content = `${
     options &&
@@ -61,7 +68,7 @@ function renderTable(options) {
       .map(
         (o) =>
           `<tr id="main">
-            <td>${o?.Multi ? `<span title="Multiselect optionset">Ⓜ️</span> ` : ""}${o?.Bool ? `<span title="Boolean">🅱️</span> ` : ""}${o?.LogicalName}${o?.OnForm ? ` <span title="On form">🟢</span>` : ""}</td>
+            <td>${o?.Multi ? `<span title="Multiselect optionset">Ⓜ️</span> ` : ""}${o?.Bool ? `<span title="Boolean">🅱️</span> ` : ""}${escapeHtml(o?.LogicalName)}${o?.OnForm ? ` <span title="On form">🟢</span>` : ""}</td>
             <td> ${makeMiniTable(o.Options)}</td>
           </tr>`,
       )
@@ -111,9 +118,9 @@ function makeMiniTable(options) {
                 .map(
                   (v) =>
                     `<tr id="mini-row">
-                      <td>${v?.Label}</td>
-                      <td>${v?.Value}</td>
-                      <td>${v?.State == undefined ? "-" : v?.State}</td>
+                      <td>${escapeHtml(v?.Label)}</td>
+                      <td>${escapeHtml(v?.Value)}</td>
+                      <td>${v?.State == undefined ? "-" : escapeHtml(v?.State)}</td>
                   </tr>
                 </tbody>`,
                 )

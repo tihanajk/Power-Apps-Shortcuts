@@ -501,29 +501,6 @@ function openDisableFormHandlersDashboard() {
   });
 }
 
-// Dashboard for the ribbondebug URL flag (command-bar debugging).
-function openRibbonDebugDashboard() {
-  const draft = { on: /[?&]ribbondebug=true/i.test(location.href) };
-  openFlagDashboard({
-    title: "Ribbon debug",
-    onText: "On",
-    offText: "Off",
-    rows: [
-      {
-        label: "Ribbon debug",
-        sub: "ribbondebug=true",
-        get: () => draft.on,
-        set: (v) => (draft.on = v),
-      },
-    ],
-    onApply: () => {
-      let url = stripUrlFlag(location.href, /([?&])ribbondebug=true/i);
-      if (draft.on) url += `${url.includes("?") ? "&" : "?"}ribbondebug=true`;
-      window.location.href = url;
-    },
-  });
-}
-
 // Shows the definition behind the business rule open in the designer (its
 // workflow clientdata JSON, or xaml) in the shared code viewer.
 function openBusinessRuleCode() {
