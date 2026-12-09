@@ -37,7 +37,7 @@ document.addEventListener("DOMContentLoaded", function () {
     filterData();
   });
 
-  document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
+  document.getElementById("downloadBtn").addEventListener("click", () => window.paTable.safeExport(downloadData));
 });
 
 function escapeHtml(value) {
@@ -313,7 +313,7 @@ async function downloadData() {
   var ws = XLSX.utils.json_to_sheet(rows);
   var workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, ws, "Ribbon");
-  XLSX.writeFile(workbook, "ribbon_" + entityName + ".xlsx");
+  XLSX.writeFile(workbook, window.paTable.exportFileName("ribbon", entityName));
 }
 
 function escapeRegExp(text) {

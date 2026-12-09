@@ -4,7 +4,7 @@ document.addEventListener("DOMContentLoaded", function () {
     filterResults();
   });
 
-  document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
+  document.getElementById("downloadBtn").addEventListener("click", () => window.paTable.safeExport(downloadData));
 
   getSecurity();
 });
@@ -55,7 +55,7 @@ async function downloadData() {
   var ws = XLSX.utils.aoa_to_sheet(rows);
   var wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Security Roles");
-  XLSX.writeFile(wb, "security_roles.xlsx");
+  XLSX.writeFile(wb, window.paTable.exportFileName("security_roles"));
 }
 
 function filterResults() {

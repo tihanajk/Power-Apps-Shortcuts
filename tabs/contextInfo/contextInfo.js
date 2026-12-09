@@ -10,7 +10,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  document.getElementById("downloadBtn").addEventListener("click", downloadData);
+  document.getElementById("downloadBtn").addEventListener("click", () => window.paTable.safeExport(downloadData));
 
   // Click a row to copy its value to the clipboard.
   document.getElementById("info-content").addEventListener("click", function (e) {
@@ -249,5 +249,5 @@ async function downloadData() {
   var ws = XLSX.utils.json_to_sheet(rows);
   var workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, ws, "Context");
-  XLSX.writeFile(workbook, "context_info.xlsx");
+  XLSX.writeFile(workbook, window.paTable.exportFileName("context_info"));
 }

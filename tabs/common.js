@@ -719,17 +719,110 @@ function renderRecordHeader(el, info) {
     });
   }
 
+  // Sanitizes/truncates a string into a valid Excel sheet name. SheetJS rejects
+  // names over 31 chars or containing : \ / ? * [ ]. Empty falls back to a default.
+  function sheetName(name, fallback) {
+    var clean = String(name == null ? "" : name)
+      .replace(/[:\\/?*\[\]]/g, " ")
+      .trim()
+      .slice(0, 31)
+      .trim();
+    return clean || fallback || "Sheet1";
+  }
+
+  // Builds a descriptive, collision-resistant export file name:
+  //   base[_context]_YYYY-MM-DD.xlsx   (invalid filename characters removed)
+  // e.g. exportFileName("all_fields", "account") -> "all_fields_account_2026-12-09.xlsx"
+  function exportFileName(base, context) {
+    function clean(value) {
+      return String(value == null ? "" : value)
+        .trim()
+        .replace(/[\\/:*?"<>|]+/g, "")
+        .replace(/\s+/g, "_")
+        .slice(0, 60);
+    }
+    var now = new Date();
+    var pad = function (n) {
+      return String(n).padStart(2, "0");
+    };
+    var stamp = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+    var parts = [clean(base) || "export"];
+    var ctx = clean(context);
+    if (ctx) parts.push(ctx);
+    parts.push(stamp);
+    return parts.join("_") + ".xlsx";
+  }
+
+  // Shows a brief, self-styled popup message. Styles are inline so it works in
+  // any view page regardless of which stylesheet is loaded. Click to dismiss.
+  function toast(message, type) {
+    try {
+      var host = document.body || document.documentElement;
+      if (!host) return;
+      var isError = type !== "info" && type !== "success";
+      var el = document.createElement("div");
+      el.setAttribute("role", "alert");
+      el.textContent = String(message == null ? "" : message);
+      el.style.cssText = [
+        "position:fixed",
+        "left:50%",
+        "bottom:24px",
+        "transform:translateX(-50%)",
+        "max-width:min(90vw,480px)",
+        "z-index:2147483647",
+        "padding:12px 16px",
+        "border-radius:8px",
+        "font:14px/1.4 'Segoe UI',system-ui,sans-serif",
+        "color:#fff",
+        "box-shadow:0 4px 16px rgba(0,0,0,.25)",
+        "white-space:pre-wrap",
+        "cursor:pointer",
+        "background:" + (isError ? "#b00020" : type === "success" ? "#107c10" : "#323130"),
+      ].join(";");
+      var remove = function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      };
+      el.addEventListener("click", remove);
+      host.appendChild(el);
+      setTimeout(remove, 6000);
+    } catch (e) {
+      try {
+        alert(String(message));
+      } catch (e2) {}
+    }
+  }
+
+  function reportExportFailure(err) {
+    console.error("Export failed:", err);
+    toast((err && err.message) || "Could not export to Excel.", "error");
+  }
+
+  // Runs an export function and surfaces any failure (synchronous throw or a
+  // rejected promise) as a popup instead of a silent "Uncaught (in promise)".
+  function safeExport(fn) {
+    try {
+      var result = fn();
+      if (result && typeof result.then === "function") {
+        result.catch(reportExportFailure);
+      }
+    } catch (err) {
+      reportExportFailure(err);
+    }
+  }
+
   // Exports an HTML table to .xlsx. Cells may set data-v to export plain text.
   // Loads the xlsx library on demand the first time it is called.
-  function exportTable(table, sheetName, fileName) {
+  function exportTable(table, sheet, fileName) {
     if (!table) return;
-    var sheet = String(sheetName || "Sheet1")
-      .replace(/[:\\/?*\[\]]/g, " ")
-      .slice(0, 31);
-    return window.paEnsureXlsx().then(function (XLSX) {
-      var workbook = XLSX.utils.table_to_book(table, { sheet: sheet || "Sheet1" });
-      XLSX.writeFile(workbook, fileName || "export.xlsx");
-    });
+    return window
+      .paEnsureXlsx()
+      .then(function (XLSX) {
+        var workbook = XLSX.utils.table_to_book(table, { sheet: sheetName(sheet) });
+        XLSX.writeFile(workbook, fileName || exportFileName("export"));
+      })
+      .catch(function (err) {
+        reportExportFailure(err);
+      });
   }
 
   window.paTable = {
@@ -739,5 +832,9 @@ function renderRecordHeader(el, info) {
     arrow: arrow,
     bindSortHeaders: bindSortHeaders,
     exportTable: exportTable,
+    exportFileName: exportFileName,
+    sheetName: sheetName,
+    safeExport: safeExport,
+    toast: toast,
   };
 })();

@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", function () {
     toggleTree();
   });
 
-  document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
+  document.getElementById("downloadBtn").addEventListener("click", () => window.paTable.safeExport(downloadData));
 });
 
 var search;
@@ -38,7 +38,7 @@ async function downloadData() {
   var ws = XLSX.utils.aoa_to_sheet(rows);
   var wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Plugin Steps");
-  XLSX.writeFile(wb, "plugin_steps.xlsx");
+  XLSX.writeFile(wb, window.paTable.exportFileName("plugin_steps"));
 }
 
 function initialize() {

@@ -130,7 +130,7 @@ document.addEventListener("DOMContentLoaded", function () {
   document.getElementById("search").addEventListener("input", renderTableAccess);
   document.getElementById("downloadBtn").addEventListener("click", function () {
     var table = document.getElementById("main");
-    if (table) paTable.exportTable(table, "Table Access", "table_access.xlsx");
+    if (table) paTable.exportTable(table, "Table access", paTable.exportFileName("table_access"));
   });
   chrome.runtime.sendMessage({ action: "GET_TABLE_ACCESS" }, function (response) {
     if (chrome.runtime.lastError || !response || !response.data) {

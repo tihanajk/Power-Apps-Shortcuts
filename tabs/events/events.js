@@ -2,6 +2,7 @@ var search;
 
 var libraries = [];
 var events = [];
+var exportEntity = "";
 
 document.addEventListener("DOMContentLoaded", function () {
   getEventsResults();
@@ -10,7 +11,7 @@ document.addEventListener("DOMContentLoaded", function () {
     filterData();
   });
 
-  document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
+  document.getElementById("downloadBtn").addEventListener("click", () => window.paTable.safeExport(downloadData));
 });
 
 async function downloadData() {
@@ -29,7 +30,7 @@ async function downloadData() {
   var workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, ws1, "Libraries");
   XLSX.utils.book_append_sheet(workbook, ws2, "Events");
-  XLSX.writeFile(workbook, `events.xlsx`);
+  XLSX.writeFile(workbook, window.paTable.exportFileName("form_events", exportEntity));
 }
 
 function filterData() {
@@ -93,6 +94,7 @@ function getEventsResults() {
     },
     function (response) {
       var data = response.data;
+      exportEntity = data.entityName || "";
 
       renderRecordHeader(document.getElementById("form-name"), {
         primaryName: data.primaryName,

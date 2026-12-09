@@ -90,7 +90,7 @@ function initialize() {
 
 function downloadData() {
   var field = document.getElementById("field-name").textContent;
-  paTable.exportTable(document.getElementById("main"), field || "Dependencies", "dependencies.xlsx");
+  paTable.exportTable(document.getElementById("main"), field || "Dependencies", paTable.exportFileName("dependencies", field));
 }
 
 function getDependencies() {

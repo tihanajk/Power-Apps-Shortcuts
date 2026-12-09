@@ -1,5 +1,6 @@
 var search;
 var allTabs = [];
+var exportEntity = "";
 
 document.addEventListener("DOMContentLoaded", function () {
   getFormLayoutResults();
@@ -8,7 +9,7 @@ document.addEventListener("DOMContentLoaded", function () {
     filterData();
   });
 
-  document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
+  document.getElementById("downloadBtn").addEventListener("click", () => window.paTable.safeExport(downloadData));
 });
 
 function normalizeRequired(value) {
@@ -116,8 +117,8 @@ async function downloadData() {
   var XLSX = await window.paEnsureXlsx();
   var ws = XLSX.utils.json_to_sheet(rows);
   var workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, ws, "Form Layout");
-  XLSX.writeFile(workbook, "form_layout.xlsx");
+  XLSX.utils.book_append_sheet(workbook, ws, "Form layout");
+  XLSX.writeFile(workbook, window.paTable.exportFileName("form_layout", exportEntity));
 }
 
 function getFormLayoutResults() {
@@ -127,6 +128,7 @@ function getFormLayoutResults() {
     },
     function (response) {
       var data = response.data;
+      exportEntity = data.entityName || "";
       renderRecordHeader(document.getElementById("form-name"), {
         primaryName: data.primaryName,
         entityName: data.entityName,

@@ -4,6 +4,7 @@ var checkboxForm;
 var orgUrl = "";
 var entityMetadataId = null;
 var solutionId = null;
+var exportEntity = "";
 
 document.addEventListener("DOMContentLoaded", function () {
   getFieldsResults();
@@ -32,14 +33,14 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 
-async function downloadData() {
+function downloadData() {
   var table = document.getElementById("main");
-
-  var sheetName = document.getElementById("entity-name").innerHTML;
-
-  var XLSX = await window.paEnsureXlsx();
-  const workbook = XLSX.utils.table_to_book(table, { sheet: sheetName });
-  XLSX.writeFile(workbook, `allfields.xlsx`);
+  // exportTable sanitizes the sheet name and lazy-loads the xlsx library.
+  return window.paTable.exportTable(
+    table,
+    exportEntity ? exportEntity + " fields" : "All fields",
+    window.paTable.exportFileName("all_fields", exportEntity),
+  );
 }
 
 function getFieldsResults() {
@@ -57,6 +58,7 @@ function getFieldsResults() {
       orgUrl = response.url || "";
       entityMetadataId = response.entityMetadataId || null;
       solutionId = response.solutionId || null;
+      exportEntity = response.entityName || "";
 
       allFields = response.fields;
       renderResults(allFields);

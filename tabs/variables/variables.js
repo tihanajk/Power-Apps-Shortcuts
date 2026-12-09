@@ -6,7 +6,7 @@ document.addEventListener("DOMContentLoaded", function () {
     filterResults();
   });
 
-  document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
+  document.getElementById("downloadBtn").addEventListener("click", () => window.paTable.safeExport(downloadData));
   document.getElementById("createBtn").addEventListener("click", () => openCreateModal());
 
   document.addEventListener("click", function (e) {
@@ -31,8 +31,8 @@ async function downloadData() {
   var table = document.getElementById("main");
 
   var XLSX = await window.paEnsureXlsx();
-  const workbook = XLSX.utils.table_to_book(table, { sheet: "variables" });
-  XLSX.writeFile(workbook, "environment_variables.xlsx");
+  const workbook = XLSX.utils.table_to_book(table, { sheet: "Environment variables" });
+  XLSX.writeFile(workbook, window.paTable.exportFileName("environment_variables"));
 }
 
 var search;

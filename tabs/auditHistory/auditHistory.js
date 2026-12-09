@@ -3,6 +3,7 @@ var allRecords = [];
 var baseUrl = "";
 var sortDir = "desc";
 var lastRecords = [];
+var exportEntity = "";
 
 // Maps Dataverse operation numeric value -> CSS class suffix.
 // Using the number keeps colors working regardless of the UI language.
@@ -83,7 +84,7 @@ function buildEventFilters() {
 }
 
 function downloadData() {
-  paTable.exportTable(document.getElementById("main"), "Audit History", "audit_history.xlsx");
+  paTable.exportTable(document.getElementById("main"), "Audit history", paTable.exportFileName("audit_history", exportEntity));
 }
 
 function getAuditResults() {
@@ -94,6 +95,7 @@ function getAuditResults() {
     function (response) {
       var data = response.data;
       baseUrl = data.url;
+      exportEntity = data.entityName || "";
       renderRecordHeader(document.getElementById("record-name"), {
         primaryName: data.primaryName,
         entityName: data.entityName,

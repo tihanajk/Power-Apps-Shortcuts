@@ -7,7 +7,7 @@ document.addEventListener("DOMContentLoaded", function () {
   exceptionsOnly.addEventListener("change", render);
   syncOnly.addEventListener("change", render);
   document.getElementById("downloadBtn").addEventListener("click", function () {
-    paTable.exportTable(document.getElementById("main"), "Trace logs", "plugin_trace_logs.xlsx");
+    paTable.exportTable(document.getElementById("main"), "Trace logs", paTable.exportFileName("plugin_trace_logs"));
   });
 
   document.getElementById("load-more").addEventListener("click", loadMore);

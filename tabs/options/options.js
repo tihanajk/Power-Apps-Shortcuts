@@ -3,6 +3,7 @@ var checkboxForm;
 var checkboxMulti;
 var checkboxBool;
 var search;
+var exportEntity = "";
 
 document.addEventListener("DOMContentLoaded", function () {
   chrome.runtime.sendMessage(
@@ -11,6 +12,7 @@ document.addEventListener("DOMContentLoaded", function () {
     },
     function (response) {
       allOptions = response.options;
+      exportEntity = response.entityName || "";
 
       renderRecordHeader(document.getElementById("entity-name"), {
         primaryName: response.primaryName,
@@ -42,7 +44,7 @@ document.addEventListener("DOMContentLoaded", function () {
     filterTable();
   });
 
-  document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
+  document.getElementById("downloadBtn").addEventListener("click", () => window.paTable.safeExport(downloadData));
 });
 
 async function downloadData() {
@@ -51,8 +53,8 @@ async function downloadData() {
   var tempTable = helper.handleComplexTable(mainTable, ["Field"], ["Label", "Value", "State"]);
 
   var XLSX = await window.paEnsureXlsx();
-  const workbook = XLSX.utils.table_to_book(tempTable, { sheet: "sheet1" });
-  XLSX.writeFile(workbook, `optionsetvalues.xlsx`);
+  const workbook = XLSX.utils.table_to_book(tempTable, { sheet: "Option sets" });
+  XLSX.writeFile(workbook, window.paTable.exportFileName("optionset_values", exportEntity));
 }
 
 function escapeHtml(text) {
