@@ -34,7 +34,7 @@ function getSecurity() {
   );
 }
 
-function downloadData() {
+async function downloadData() {
   var rows = [["Scope Type", "Scope", "Role Name", "Role Id", "Team Name", "Team Id"]];
 
   allRoles.forEach((a) => {
@@ -51,6 +51,7 @@ function downloadData() {
     });
   });
 
+  var XLSX = await window.paEnsureXlsx();
   var ws = XLSX.utils.aoa_to_sheet(rows);
   var wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Security Roles");

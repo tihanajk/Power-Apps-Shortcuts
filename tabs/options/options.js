@@ -45,20 +45,18 @@ document.addEventListener("DOMContentLoaded", function () {
   document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
 });
 
-function downloadData() {
+async function downloadData() {
   var mainTable = document.getElementById("big-table");
 
   var tempTable = helper.handleComplexTable(mainTable, ["Field"], ["Label", "Value", "State"]);
 
+  var XLSX = await window.paEnsureXlsx();
   const workbook = XLSX.utils.table_to_book(tempTable, { sheet: "sheet1" });
   XLSX.writeFile(workbook, `optionsetvalues.xlsx`);
 }
 
 function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return window.paEsc.html(text);
 }
 
 function renderTable(options) {

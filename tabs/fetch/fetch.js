@@ -8,18 +8,11 @@ var state = {
 };
 
 function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return window.paEsc.html(text);
 }
 
 function escapeAttr(s) {
-  return String(s == null ? "" : s)
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return window.paEsc.attr(s);
 }
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -167,10 +160,11 @@ function renderLoading(entityName) {
   document.getElementById("fetch-content").innerHTML = '<div class="loading"><div class="spinner"></div><span>Retrieving records…</span></div>';
 }
 
-function downloadData() {
+async function downloadData() {
   var table = document.getElementById("main");
 
   var sheetName = document.getElementById("title").innerHTML;
+  var XLSX = await window.paEnsureXlsx();
   const workbook = XLSX.utils.table_to_book(table, { sheet: sheetName });
   XLSX.writeFile(workbook, `fetchresults.xlsx`);
 }

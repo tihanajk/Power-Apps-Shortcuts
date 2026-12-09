@@ -18,7 +18,7 @@ var search;
 var plugins = [];
 var pendingSteps = new Set();
 
-function downloadData() {
+async function downloadData() {
   var rows = [["Plugin", "Step", "Mode", "Status", "Filters", "Image", "Image Attributes"]];
 
   (plugins || []).forEach((p) => {
@@ -34,6 +34,7 @@ function downloadData() {
     });
   });
 
+  var XLSX = await window.paEnsureXlsx();
   var ws = XLSX.utils.aoa_to_sheet(rows);
   var wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Plugin Steps");
@@ -237,11 +238,7 @@ function renderStep(s) {
 }
 
 function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return window.paEsc.html(text);
 }
 
 function renderEndpointInfo(info) {

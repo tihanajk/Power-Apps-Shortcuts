@@ -41,8 +41,7 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 
 function escapeHtml(value) {
-  if (value == null) return "";
-  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  return window.paEsc.html(value);
 }
 
 function getRibbonResults() {
@@ -285,7 +284,7 @@ function render(buttons) {
   });
 }
 
-function downloadData() {
+async function downloadData() {
   var rows = [];
   allButtons.forEach(function (b) {
     rows.push({
@@ -310,6 +309,7 @@ function downloadData() {
     });
   });
 
+  var XLSX = await window.paEnsureXlsx();
   var ws = XLSX.utils.json_to_sheet(rows);
   var workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, ws, "Ribbon");

@@ -1,5 +1,51 @@
 // Shared helpers for the extension's view tabs.
 
+// Single source of truth for HTML/attribute/FetchXML escaping, so the view tabs
+// don't each carry their own (drifting) copy. paEsc.html escapes quotes too, so
+// it is safe for both element text and quoted attribute values.
+window.paEsc = window.paEsc || {
+  html: function (value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  },
+  attr: function (value) {
+    return window.paEsc.html(value);
+  },
+  fetchXml: function (value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  },
+};
+
+// Lazily loads the bundled SheetJS (xlsx) library the first time an export is
+// requested, so the ~1MB script isn't parsed by every view just to open it.
+// Returns a promise that resolves to window.XLSX.
+window.paEnsureXlsx = function () {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (window.__paXlsxPromise) return window.__paXlsxPromise;
+  window.__paXlsxPromise = new Promise(function (resolve, reject) {
+    var script = document.createElement("script");
+    script.src = chrome.runtime.getURL("xlsx.full.min.js");
+    script.onload = function () {
+      resolve(window.XLSX);
+    };
+    script.onerror = function () {
+      window.__paXlsxPromise = null;
+      reject(new Error("Could not load the Excel export library."));
+    };
+    (document.head || document.documentElement).appendChild(script);
+  });
+  return window.__paXlsxPromise;
+};
+
 // Renders a consistent record header (primary name, entity logical name, GUID)
 // into the given element. `extra` is an optional middle segment (e.g. form name).
 function renderRecordHeader(el, info) {
@@ -674,13 +720,16 @@ function renderRecordHeader(el, info) {
   }
 
   // Exports an HTML table to .xlsx. Cells may set data-v to export plain text.
+  // Loads the xlsx library on demand the first time it is called.
   function exportTable(table, sheetName, fileName) {
-    if (!table || typeof XLSX === "undefined") return;
+    if (!table) return;
     var sheet = String(sheetName || "Sheet1")
       .replace(/[:\\/?*\[\]]/g, " ")
       .slice(0, 31);
-    var workbook = XLSX.utils.table_to_book(table, { sheet: sheet || "Sheet1" });
-    XLSX.writeFile(workbook, fileName || "export.xlsx");
+    return window.paEnsureXlsx().then(function (XLSX) {
+      var workbook = XLSX.utils.table_to_book(table, { sheet: sheet || "Sheet1" });
+      XLSX.writeFile(workbook, fileName || "export.xlsx");
+    });
   }
 
   window.paTable = {

@@ -27,9 +27,10 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 
-function downloadData() {
+async function downloadData() {
   var table = document.getElementById("main");
 
+  var XLSX = await window.paEnsureXlsx();
   const workbook = XLSX.utils.table_to_book(table, { sheet: "variables" });
   XLSX.writeFile(workbook, "environment_variables.xlsx");
 }

@@ -13,9 +13,10 @@ document.addEventListener("DOMContentLoaded", function () {
   document.getElementById("downloadBtn").addEventListener("click", () => downloadData());
 });
 
-function downloadData() {
+async function downloadData() {
   // libraries
   var table = document.getElementById("main");
+  var XLSX = await window.paEnsureXlsx();
   var ws1 = XLSX.utils.table_to_sheet(table);
 
   // events
@@ -247,10 +248,7 @@ function requestWrContent(name, cb) {
 }
 
 function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return window.paEsc.html(text);
 }
 
 function openWebResourceViewer(wr) {

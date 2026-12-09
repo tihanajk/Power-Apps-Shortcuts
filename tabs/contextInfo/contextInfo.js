@@ -62,8 +62,7 @@ function getContextInfo() {
 }
 
 function escapeHtml(value) {
-  if (value == null) return "";
-  return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  return window.paEsc.html(value);
 }
 
 function rowHtml(label, value, opts) {
@@ -216,7 +215,7 @@ function filterRows(term) {
   });
 }
 
-function downloadData() {
+async function downloadData() {
   if (!data) return;
   var rows = [];
   function push(section, obj) {
@@ -246,6 +245,7 @@ function downloadData() {
     (rel.manyToMany || []).forEach((r) => rows.push({ Section: "Relationships", Property: "N:N " + r.schema, Value: r.related }));
   }
 
+  var XLSX = await window.paEnsureXlsx();
   var ws = XLSX.utils.json_to_sheet(rows);
   var workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, ws, "Context");

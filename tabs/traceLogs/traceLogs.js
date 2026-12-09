@@ -40,11 +40,7 @@ var loadingMore = false;
 var pageError = "";
 
 function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return window.paEsc.html(text);
 }
 
 function applyData(data) {

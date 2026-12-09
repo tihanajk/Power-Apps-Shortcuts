@@ -417,10 +417,7 @@ function scopeCell(scope) {
 }
 
 function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return window.paEsc.html(text);
 }
 
 function escapeRegExp(text) {

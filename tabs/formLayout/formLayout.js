@@ -52,7 +52,7 @@ function renderRequiredState(defaultValue, currentValue) {
   return renderStateComparison(reqToHtml(defaultValue), reqToHtml(currentValue));
 }
 
-function downloadData() {
+async function downloadData() {
   var rows = [];
   allTabs.forEach(function (tab) {
     tab.sections.forEach(function (section) {
@@ -113,6 +113,7 @@ function downloadData() {
     });
   });
 
+  var XLSX = await window.paEnsureXlsx();
   var ws = XLSX.utils.json_to_sheet(rows);
   var workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, ws, "Form Layout");

@@ -32,11 +32,12 @@ document.addEventListener("DOMContentLoaded", function () {
   });
 });
 
-function downloadData() {
+async function downloadData() {
   var table = document.getElementById("main");
 
   var sheetName = document.getElementById("entity-name").innerHTML;
 
+  var XLSX = await window.paEnsureXlsx();
   const workbook = XLSX.utils.table_to_book(table, { sheet: sheetName });
   XLSX.writeFile(workbook, `allfields.xlsx`);
 }
@@ -77,14 +78,11 @@ function filterFields() {
 }
 
 function escapeAttr(s) {
-  return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return window.paEsc.attr(s);
 }
 
 function escapeHtml(text) {
-  return String(text == null ? "" : text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+  return window.paEsc.html(text);
 }
 
 // Builds the native (classic) calculated/rollup field editor URL; returns null if ids are missing.
