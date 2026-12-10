@@ -3934,35 +3934,95 @@ function isRowFlex(el) {
   return /flex/.test(cs.display) && cs.flexDirection.indexOf("column") !== 0;
 }
 
-function toggleLogicalNames(forceEnabled, silent) {
-  if (forceEnabled === false && window.__paLogicalNamesRestoreTimer) {
-    clearTimeout(window.__paLogicalNamesRestoreTimer);
-    window.__paLogicalNamesRestoreTimer = null;
-  }
-  if (typeof Xrm === "undefined" || !Xrm.Page || !Xrm.Page.ui || !Xrm.Page.data) {
-    if (!silent && forceEnabled !== false) paModal.alert("⚠️ Open a record form to toggle logical names");
-    return;
-  }
+var PA_LN_STATE_REV = 2;
 
-  var key = "";
+// Identifies the form currently shown (entity + form + record); null while no record form is loaded.
+function getLogicalNamesFormKey() {
   try {
-    key = Xrm.Page.data.entity.getEntityName() + "|" + (Xrm.Page.ui.formSelector.getCurrentItem()?.getId() || "");
+    if (typeof Xrm === "undefined" || !Xrm.Page || !Xrm.Page.ui || !Xrm.Page.data || !Xrm.Page.data.entity) return null;
+    if (!Xrm.Page.ui.controls || !Xrm.Page.ui.tabs) return null;
+    var entity = Xrm.Page.data.entity.getEntityName();
+    if (!entity) return null;
+    var form = "";
+    try {
+      form = (Xrm.Page.ui.formSelector.getCurrentItem() && Xrm.Page.ui.formSelector.getCurrentItem().getId()) || "";
+    } catch (e) {
+      /* form selector not ready */
+    }
+    return entity + "|" + form + "|" + (Xrm.Page.data.entity.getId() || "");
   } catch (e) {
-    key = location.href;
+    return null;
+  }
+}
+
+function clearLogicalNameBadges() {
+  document.querySelectorAll(".pa-ln-badge, .pa-ln-break").forEach(function (b) {
+    b.remove();
+  });
+  document.querySelectorAll(".pa-ln-host-row").forEach(function (h) {
+    h.classList.remove("pa-ln-host-row");
+  });
+}
+
+function stripLogicalNameMarkers(label) {
+  return String(label || "").replace(new RegExp(PA_LN_MARK + "[\u200B\u200C]*" + PA_LN_MARK, "g"), "");
+}
+
+// Marks every control, tab and section of the current form that isn't marked yet. Forms load
+// progressively (and in-app navigation swaps the form), so this runs on every DOM change.
+function syncLogicalNames(state) {
+  var key = getLogicalNamesFormKey();
+  if (key !== state.key) {
+    // Different (or no) form: the previous form's controls are gone, so don't restore their labels.
+    clearLogicalNameBadges();
+    state.key = key;
+    state.items = [];
+    state.marked = {};
+  }
+  if (!key) return;
+
+  function mark(target, id, name, kind) {
+    try {
+      if (!target || !target.getLabel || !target.setLabel || !name || state.marked[id]) return;
+      var label = stripLogicalNameMarkers(target.getLabel());
+      var index = state.items.length;
+      var domName = target.getName ? target.getName() : name;
+      state.items.push({ target: target, label: label, name: name, kind: kind, domName: domName });
+      state.marked[id] = true;
+      target.setLabel(label + encodeLogicalNameMarker(index));
+    } catch (e) {
+      /* some controls don't support labels */
+    }
   }
 
-  var state = window.__paLogicalNames;
+  try {
+    Xrm.Page.ui.controls.forEach(function (c) {
+      var attr = c.getAttribute ? c.getAttribute() : null;
+      var cName = c.getName ? c.getName() : "";
+      mark(c, "control:" + cName, attr && attr.getName ? attr.getName() : cName, "control");
+    });
+    Xrm.Page.ui.tabs.forEach(function (t) {
+      var tName = t.getName();
+      mark(t, "tab:" + tName, tName, "tab");
+      t.sections.forEach(function (sec) {
+        var sName = sec.getName();
+        mark(sec, "section:" + tName + "/" + sName, sName, "section");
+      });
+    });
+  } catch (e) {
+    /* form is still initialising; the next DOM change retries */
+  }
 
-  if (state) {
-    if (state.key === key && forceEnabled === true) return;
-    if (state.observer) state.observer.disconnect();
-    clearTimeout(state.timer);
-    document.querySelectorAll(".pa-ln-badge, .pa-ln-break").forEach(function (b) {
-      b.remove();
-    });
-    document.querySelectorAll(".pa-ln-host-row").forEach(function (h) {
-      h.classList.remove("pa-ln-host-row");
-    });
+  ensureLogicalNameMarkers(state);
+  attachLogicalNameBadges(state);
+}
+
+function stopLogicalNames(state, restoreLabels) {
+  if (state.observer) state.observer.disconnect();
+  clearTimeout(state.timer);
+  clearLogicalNameBadges();
+  // Only restore labels on the form they were taken from.
+  if (restoreLabels && state.items && state.key && state.key === getLogicalNamesFormKey()) {
     state.items.forEach(function (item) {
       try {
         item.target.setLabel(item.label);
@@ -3970,78 +4030,59 @@ function toggleLogicalNames(forceEnabled, silent) {
         /* control may have been removed */
       }
     });
-    window.__paLogicalNames = null;
-    if (forceEnabled === false || (state.key === key && forceEnabled !== true)) return;
-  } else if (forceEnabled === false) {
+  }
+  if (window.__paLogicalNames === state) window.__paLogicalNames = null;
+}
+
+// forceEnabled: true = enable, false = disable, undefined = toggle. While enabled it keeps
+// following in-app navigation, so switching records/entities picks up the new form.
+function toggleLogicalNames(forceEnabled, silent) {
+  if (window.__paLogicalNamesRestoreTimer) {
+    clearTimeout(window.__paLogicalNamesRestoreTimer);
+    window.__paLogicalNamesRestoreTimer = null;
+  }
+  var state = window.__paLogicalNames;
+  if (state && state.rev !== PA_LN_STATE_REV) {
+    // Left behind by an older version of this script; rebuild it.
+    stopLogicalNames(state, true);
+    state = null;
+  }
+  var enable = typeof forceEnabled === "boolean" ? forceEnabled : !state;
+
+  if (!enable) {
+    if (state) stopLogicalNames(state, true);
+    return;
+  }
+  if (state) {
+    syncLogicalNames(state);
+    return;
+  }
+  if (!silent && !getLogicalNamesFormKey()) {
+    paModal.alert("?? Open a record form to toggle logical names");
     return;
   }
 
-  var items = [];
-  function mark(target, name, kind) {
-    try {
-      if (!target || !target.getLabel || !target.setLabel || !name) return;
-      var label = target.getLabel() || "";
-      var index = items.length;
-      var domName = target.getName ? target.getName() : name;
-      items.push({ target: target, label: label, name: name, kind: kind, domName: domName });
-      target.setLabel(label + encodeLogicalNameMarker(index));
-    } catch (e) {
-      /* some controls don't support labels */
-    }
-  }
-
-  Xrm.Page.ui.controls.forEach(function (c) {
-    var attr = c.getAttribute ? c.getAttribute() : null;
-    mark(c, attr && attr.getName ? attr.getName() : c.getName(), "control");
-  });
-  Xrm.Page.ui.tabs.forEach(function (t) {
-    mark(t, t.getName(), "tab");
-    t.sections.forEach(function (s) {
-      mark(s, s.getName(), "section");
-    });
-  });
-
-  state = { key: key, items: items, timer: null, observer: null };
+  state = { rev: PA_LN_STATE_REV, key: null, items: [], marked: {}, timer: null, observer: null };
   window.__paLogicalNames = state;
   ensureLogicalNameStyles();
 
+  // Throttled (not debounced) so a constantly changing page can't postpone the sync forever.
   function schedule() {
-    clearTimeout(state.timer);
+    if (state.timer) return;
     state.timer = setTimeout(function () {
-      ensureLogicalNameMarkers(state);
-      attachLogicalNameBadges(state);
-    }, 120);
+      state.timer = null;
+      if (window.__paLogicalNames === state) syncLogicalNames(state);
+    }, 150);
   }
-  if (document.body && typeof MutationObserver !== "undefined") {
+  if (typeof MutationObserver !== "undefined") {
     state.observer = new MutationObserver(schedule);
-    state.observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    state.observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   }
-  schedule();
-}
-
-function restoreLogicalNamesWhenReady(attempt) {
-  if (window.__paLogicalNames) {
-    window.__paLogicalNamesRestoreTimer = null;
-    return;
-  }
-  if (typeof Xrm !== "undefined" && Xrm.Page && Xrm.Page.ui && Xrm.Page.data) {
-    window.__paLogicalNamesRestoreTimer = null;
-    toggleLogicalNames(true, true);
-    return;
-  }
-  if (attempt >= 120) {
-    window.__paLogicalNamesRestoreTimer = null;
-    console.warn("Logical names are enabled, but no record form became available.");
-    return;
-  }
-  window.__paLogicalNamesRestoreTimer = setTimeout(function () {
-    restoreLogicalNamesWhenReady(attempt + 1);
-  }, 500);
+  syncLogicalNames(state);
 }
 
 function restoreLogicalNames() {
-  if (window.__paLogicalNames || window.__paLogicalNamesRestoreTimer) return;
-  restoreLogicalNamesWhenReady(0);
+  toggleLogicalNames(true, true);
 }
 
 // Registered plugin types (custom code + workflow activities), excluding Microsoft's own.
