@@ -4,7 +4,7 @@
 (function () {
   // Bump PA_MODAL_REV whenever modal.js changes so an already-open page picks up
   // the new version instead of keeping the copy injected on page load.
-  var PA_MODAL_REV = 6;
+  var PA_MODAL_REV = 7;
   if (window.paModal && window.paModal.__isPaModal && (window.paModal.__rev || 1) >= PA_MODAL_REV) return;
 
   var Z = 2147483647;
@@ -349,6 +349,63 @@
     return comboEntry;
   }
 
+  function isEditable(el) {
+    if (!el) return false;
+    if (el.tagName === "TEXTAREA") return !el.readOnly && !el.disabled;
+    if (el.tagName === "INPUT") return !el.readOnly && !el.disabled && /^(text|search|url|email|tel|password|number|)$/i.test(el.type || "");
+    return false;
+  }
+
+  function insertText(el, text) {
+    if (!text) return;
+    el.focus();
+    var done = false;
+    try {
+      done = document.execCommand("insertText", false, text);
+    } catch (e) {
+      done = false;
+    }
+    if (done) return;
+    try {
+      el.setRangeText(text, el.selectionStart, el.selectionEnd, "end");
+    } catch (e) {
+      el.value += text;
+    }
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  // Host pages (Dynamics) have global keyboard/clipboard handlers. Events from the shadow
+  // root reach them retargeted to the host div, so they treat Ctrl+V as a paste outside
+  // an editable field and cancel it. Keep those events inside the dialog, and if a
+  // capture-phase page handler already cancelled the paste, insert the text ourselves.
+  function isolateEditingEvents(scope) {
+    ["keydown", "keypress", "keyup", "copy", "cut", "beforeinput", "input"].forEach(function (type) {
+      scope.addEventListener(type, function (e) {
+        e.stopPropagation();
+      });
+    });
+    scope.addEventListener("paste", function (e) {
+      e.stopPropagation();
+      var target = (e.composedPath && e.composedPath()[0]) || e.target;
+      if (!e.defaultPrevented || !isEditable(target) || !e.clipboardData) return;
+      insertText(target, e.clipboardData.getData("text/plain"));
+    });
+    scope.addEventListener("keydown", function (e) {
+      var target = (e.composedPath && e.composedPath()[0]) || e.target;
+      var isPaste = (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "v" || e.key === "V");
+      if (!isPaste || !e.defaultPrevented || !isEditable(target)) return;
+      if (!navigator.clipboard || !navigator.clipboard.readText) return;
+      navigator.clipboard.readText().then(
+        function (text) {
+          insertText(target, text);
+        },
+        function () {
+          /* clipboard read denied */
+        }
+      );
+    });
+  }
+
   function open(config) {
     var host = document.createElement("div");
     host.setAttribute("data-pa-modal-host", "");
@@ -362,6 +419,7 @@
     }
     if (root) attachShadowStyles(root);
     else ensureStyles();
+    isolateEditingEvents(root || host);
 
     return new Promise(function (resolve) {
       var cancelValue =
