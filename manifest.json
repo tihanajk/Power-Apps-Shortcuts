@@ -11,6 +11,7 @@
   "background": {
     "service_worker": "background.js"
   },
+  "incognito": "split",
   "action": {
     "default_title": "My Power Apps shortcuts",
     "default_popup": "popup/info.html"

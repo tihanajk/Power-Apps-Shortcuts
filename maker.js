@@ -163,22 +163,27 @@
     const apiUrl = `${host}/api/data/v9.2/workflows(${flowId})?$select=name,clientdata`;
 
     // Fetch via the background worker (host permissions + org cookies) and show it in the in-page viewer.
-    // Only if that fails, offer the raw Web API URL in a new tab (it reuses the browser's org session).
+    // If that fails, offer to open the model-driven app so the browser signs in to the org, then retry.
     chrome.runtime.sendMessage({ action: "makerFetchJson", url: apiUrl }, function (res) {
       if (chrome.runtime.lastError || !res || !res.ok || !res.text) {
         const reason = chrome.runtime.lastError
           ? chrome.runtime.lastError.message
           : res && res.status
-            ? "HTTP " + res.status + (res.status === 401 ? " (not signed in to the org from this browser session)" : "")
+            ? "HTTP " +
+              res.status +
+              (res.status === 401 ? " (not signed in to the org from this browser session)" : "")
             : (res && res.error) || "no response";
         paModal
-          .confirm(`Couldn't load the flow definition from\n${host}\n\nReason: ${reason}\n\nOpen the raw Web API URL in a new tab instead?`, {
-            title: "Open flow JSON",
-            okText: "Open in new tab",
-            cancelText: "Close",
-          })
+          .confirm(
+            `Couldn't load the flow definition from\n${host}\n\nReason: ${reason}\n\nFix: open the model-driven app in a new tab, then refresh this page and try again.`,
+            {
+              title: "Open flow JSON",
+              okText: "Open app in new tab",
+              cancelText: "Close",
+            },
+          )
           .then(function (open) {
-            if (open) window.open(apiUrl, "_blank");
+            if (open) window.open(host + "/main.aspx", "_blank");
           });
         return;
       }
