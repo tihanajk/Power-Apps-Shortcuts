@@ -64,7 +64,7 @@ document.addEventListener("DOMContentLoaded", function () {
         {
           command: "list_form_layout",
           label: "List tabs, sections & controls",
-          desc: "Show the form's tab, section and control layout; export to Excel.",
+          desc: "Show the form's tab, section, header and BPF fields; export to Excel.",
         },
         {
           command: "list_script_events",

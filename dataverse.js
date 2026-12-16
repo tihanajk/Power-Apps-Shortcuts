@@ -2956,6 +2956,49 @@ async function listFormLayout() {
   var metadataRequiredDefaults = await getAttributeRequiredDefaults(clientUrl, entityName);
 
   var tabs = [];
+  var headerControls = [];
+  var bpfControls = [];
+  var processName = "";
+  var activeStage = "";
+
+  function getAdditionalControlInfo(control) {
+    var attr = typeof control.getAttribute === "function" ? control.getAttribute() : null;
+    return {
+      name: typeof control.getName === "function" ? control.getName() : "",
+      label: typeof control.getLabel === "function" ? control.getLabel() : "",
+      type: typeof control.getControlType === "function" ? control.getControlType() : "",
+      attribute: attr && typeof attr.getName === "function" ? attr.getName() : "",
+      visible: typeof control.getVisible === "function" ? control.getVisible() : null,
+      disabled: typeof control.getDisabled === "function" ? control.getDisabled() : null,
+      required: attr && typeof attr.getRequiredLevel === "function" ? normalizeRequirementState(attr.getRequiredLevel()) : null,
+    };
+  }
+
+  var headerSection = Xrm.Page.ui.headerSection;
+  if (headerSection && headerSection.controls && typeof headerSection.controls.get === "function") {
+    headerSection.controls.get().forEach(function (control) {
+      headerControls.push(getAdditionalControlInfo(control));
+    });
+  }
+
+  if (Xrm.Page.ui.controls && typeof Xrm.Page.ui.controls.get === "function") {
+    Xrm.Page.ui.controls.get().forEach(function (control) {
+      var controlName = typeof control.getName === "function" ? control.getName() : "";
+      if (/^header_process_/i.test(controlName)) {
+        bpfControls.push(getAdditionalControlInfo(control));
+      }
+    });
+  }
+
+  try {
+    var process = Xrm.Page.data.process;
+    var activeProcess = process && typeof process.getActiveProcess === "function" ? process.getActiveProcess() : null;
+    processName = activeProcess ? activeProcess.getName() : "";
+    var stage = process && typeof process.getActiveStage === "function" ? process.getActiveStage() : null;
+    activeStage = stage ? stage.getName() : "";
+  } catch (e) {
+    // Process details are optional when no business process is available.
+  }
 
   Xrm.Page.ui.tabs.forEach(function (tab) {
     var tabName = tab.getName();
@@ -3057,6 +3100,10 @@ async function listFormLayout() {
     {
       type: "GIVE_ME_FORM_LAYOUT",
       tabs: tabs,
+      headerControls: headerControls,
+      bpfControls: bpfControls,
+      processName: processName,
+      activeStage: activeStage,
       formName: formName,
       entityName: entityName,
       entityId: entityId,

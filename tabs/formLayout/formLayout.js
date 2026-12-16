@@ -1,5 +1,8 @@
 var search;
 var allTabs = [];
+var allHeaderControls = [];
+var allBpfControls = [];
+var formInfo = {};
 var exportEntity = "";
 
 document.addEventListener("DOMContentLoaded", function () {
@@ -55,6 +58,28 @@ function renderRequiredState(defaultValue, currentValue) {
 
 async function downloadData() {
   var rows = [];
+  function extraControlRow(area, control) {
+    return {
+      "Layout Area": area,
+      "Field Label": control.label || "",
+      "Control Name": control.name || "",
+      Attribute: control.attribute || "",
+      "Control Type": control.type || "",
+      "Visible Current": control.visible == null ? "" : control.visible,
+      "Disabled Current": control.disabled == null ? "" : control.disabled,
+      "Required Current": control.required || "",
+      "BPF Process": formInfo.processName || "",
+      "Active Stage": formInfo.activeStage || "",
+    };
+  }
+
+  allHeaderControls.forEach(function (control) {
+    rows.push(extraControlRow("Header", control));
+  });
+  allBpfControls.forEach(function (control) {
+    rows.push(extraControlRow("Business process flow", control));
+  });
+
   allTabs.forEach(function (tab) {
     tab.sections.forEach(function (section) {
       if (section.controls.length === 0) {
@@ -129,6 +154,9 @@ function getFormLayoutResults() {
     function (response) {
       var data = response.data;
       exportEntity = data.entityName || "";
+      allHeaderControls = data.headerControls || [];
+      allBpfControls = data.bpfControls || [];
+      formInfo = { processName: data.processName || "", activeStage: data.activeStage || "" };
       renderRecordHeader(document.getElementById("form-name"), {
         primaryName: data.primaryName,
         entityName: data.entityName,
@@ -137,7 +165,7 @@ function getFormLayoutResults() {
         extraLabel: "form",
       });
       allTabs = data.tabs;
-      renderLayout(allTabs);
+      renderLayout(allTabs, allHeaderControls, allBpfControls);
     },
   );
 }
@@ -145,7 +173,7 @@ function getFormLayoutResults() {
 function filterData() {
   var term = search.value.toLowerCase();
   if (!term) {
-    renderLayout(allTabs);
+    renderLayout(allTabs, allHeaderControls, allBpfControls);
     return;
   }
 
@@ -177,10 +205,48 @@ function filterData() {
     }
   });
 
-  renderLayout(filtered);
+  function filterExtraControls(controls) {
+    return controls.filter(function (control) {
+      return [control.name, control.label, control.attribute, control.type].some(function (value) {
+        return String(value || "").toLowerCase().includes(term);
+      });
+    });
+  }
+
+  renderLayout(filtered, filterExtraControls(allHeaderControls), filterExtraControls(allBpfControls), true);
 }
 
-function renderLayout(tabs) {
+function renderExtraControls(title, controls, filtered) {
+  if (filtered && controls.length === 0) return "";
+  var html = `<div class="tab-block">
+    <div class="tab-header">
+      <span class="tab-label">${window.paEsc.html(title)}</span>
+      <span class="state-inline">${controls.length} fields</span>
+    </div>`;
+  if (!controls.length) {
+    return html + '<div class="no-controls">No fields detected</div></div>';
+  }
+
+  html += `<div class="table-container"><div class="table-wrapper"><table>
+    <thead><tr><th>Field</th><th>Attribute</th><th>Control Name</th><th>Type</th><th>Visible</th><th>Disabled</th><th>Required</th></tr></thead><tbody>`;
+  controls.forEach(function (control) {
+    var esc = window.paEsc.html;
+    html += `<tr>
+      <td>${esc(control.label || control.attribute || control.name)}</td>
+      <td>${esc(control.attribute)}</td>
+      <td>${esc(control.name)}</td>
+      <td><span class="ctrl-type">${esc(control.type)}</span></td>
+      <td>${control.visible == null ? "-" : control.visible ? "✅ Visible" : "❌ Hidden"}</td>
+      <td>${control.disabled == null ? "-" : control.disabled ? "🔒 Disabled" : "✏️ Editable"}</td>
+      <td>${esc(control.required || "-")}</td>
+    </tr>`;
+  });
+  return html + "</tbody></table></div></div></div>";
+}
+
+function renderLayout(tabs, headerControls, bpfControls, filtered) {
+  headerControls = headerControls || [];
+  bpfControls = bpfControls || [];
   var totalControls = 0;
   tabs.forEach(function (t) {
     t.sections.forEach(function (s) {
@@ -188,7 +254,11 @@ function renderLayout(tabs) {
     });
   });
 
-  var html = `<div class="summary">Tabs: ${tabs.length} | Controls: ${totalControls}</div>
+  var html = `<div class="summary">Tabs: ${tabs.length} | Controls: ${totalControls} | Header fields: ${headerControls.length} | BPF fields: ${bpfControls.length}`;
+  if (formInfo.processName || formInfo.activeStage) {
+    html += ` | Business process: ${window.paEsc.html(formInfo.processName || "—")} | Active stage: ${window.paEsc.html(formInfo.activeStage || "—")}`;
+  }
+  html += `</div>
     <div class="legend">
       <span class="legend-title">Legend:</span>
       <span class="legend-item">✅ Visible</span>
@@ -198,7 +268,9 @@ function renderLayout(tabs) {
       <span class="legend-item">🔴 Required</span>
       <span class="legend-item">🔵 Recommended</span>
       <span class="legend-item">- Not applicable</span>
-    </div>`;
+    </div>
+    ${renderExtraControls("Header fields", headerControls, filtered)}
+    ${renderExtraControls("Business process flow fields", bpfControls, filtered)}`;
 
   tabs.forEach(function (tab) {
     var tabDefaultVisible = typeof tab.defaultVisible === "boolean" ? tab.defaultVisible : tab.visible;

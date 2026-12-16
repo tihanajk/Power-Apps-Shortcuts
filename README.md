@@ -90,7 +90,8 @@ Your choice is remembered across sessions.
 - **List Script Events on the Form** — Lists the JavaScript event handlers (OnLoad, OnChange, OnSave, etc.) wired up on the current form. Script libraries open in an in-app, resizable, syntax-highlighted code viewer (with a download button) instead of a new tab.
 - **Disable Form Event Handlers** — Opens a dashboard with a status pill (Enabled/Disabled) and toggle for each handler type — all handlers, OnLoad, OnSave, OnChange, and business rules — so you can see what's currently suppressed and switch it. Applying sets the `flags=DisableFormHandlers` URL flag accordingly and reloads; turning everything back on removes the flag.
 - **List Environment Variables** — Lists all environment variables and lets you view and edit their current and default values, or create a new environment variable (name, type, default and current value). Creating a variable lets you choose the solution and publisher prefix.
-- **List Form Layout** — Displays the structure of the current form: tabs, sections, and controls. Results can be exported to Excel.
+- **List Form Layout** — Displays the current form's tabs, sections, controls, header fields, and business process flow fields,
+  along with the active process and stage. Results can be exported to Excel.
 - **Display Audit History for the Record** — Shows the audit history (changes over time) for the current record.
 
   ![Audit history](img/screenshots/audit.png)
